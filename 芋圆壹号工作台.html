@@ -1,0 +1,2644 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>芋圆壹号 · 外卖运营工作台</title>
+<script src="supabase.min.js"></script>
+<script src="xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--line:#e3e6ea;--text:#1f2430;--muted:#6b7280;--blue:#2563eb;--green:#16a34a;--red:#dc2626;--amber:#d97706;--purple:#7c3aed}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+.btn{padding:7px 14px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;font-size:13px;color:var(--text)}
+.btn:hover{border-color:var(--blue);color:var(--blue)}
+.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+.btn.primary:hover{background:#1d4ed8}
+.btn.danger{color:var(--red)}
+input,select,textarea{padding:7px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;font-family:inherit;background:#fff;color:var(--text)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue)}
+textarea{resize:vertical;min-height:60px}
+.hidden{display:none!important}
+#login{position:fixed;inset:0;background:linear-gradient(135deg,#eef2ff,#f5f6f8);display:flex;align-items:center;justify-content:center;z-index:100}
+#loginBox{background:#fff;padding:36px 40px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.08);width:360px}
+#loginBox h1{font-size:20px;margin-bottom:6px;color:var(--purple)}
+#loginBox p{color:var(--muted);font-size:13px;margin-bottom:24px}
+#loginBox .field{margin-bottom:16px}
+#loginBox label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+#loginBox input{width:100%;padding:10px 12px}
+#loginBtn{width:100%;padding:11px;font-size:14px;margin-top:8px}
+#loginErr{color:var(--red);font-size:12px;margin-top:12px;min-height:18px}
+header{background:#fff;border-bottom:1px solid var(--line);padding:0 24px;display:flex;align-items:center;height:56px;gap:24px;position:sticky;top:0;z-index:20}
+header .logo{font-weight:600;font-size:16px;color:var(--purple)}
+header nav{display:flex;gap:4px;flex:1}
+header nav button{padding:8px 16px;border:none;background:none;cursor:pointer;font-size:14px;color:var(--muted);border-radius:6px}
+header nav button.on{background:#eef2ff;color:var(--blue);font-weight:500}
+header .user{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:10px}
+header .dot{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block}
+main{max-width:1800px;margin:0 auto;padding:20px 28px}
+.view{display:none}.view.on{display:block}
+.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:18px;flex-wrap:wrap}
+.toolbar .spacer{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
+table{width:100%;border-collapse:collapse;background:#fff}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
+th{background:#f9fafb;color:var(--muted);font-weight:500;white-space:nowrap}
+tr:hover td{background:#fafbff}
+.badge{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;white-space:nowrap}
+.badge.blue{background:#dbeafe;color:#1e40af}.badge.green{background:#dcfce7;color:#166534}
+.badge.amber{background:#fef3c7;color:#92400e}.badge.red{background:#fee2e2;color:#991b1b}
+.badge.gray{background:#f3f4f6;color:#4b5563}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px}
+.kpi .n{font-size:26px;font-weight:600;color:var(--purple)}
+.kpi .l{font-size:12px;color:var(--muted);margin-top:4px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:50}
+.modal .box{background:#fff;border-radius:12px;padding:24px;width:560px;max-width:calc(100vw - 32px);max-height:90vh;overflow:auto}
+.modal h2{font-size:17px;margin-bottom:18px}
+.modal .row{display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:start;margin-bottom:12px}
+.modal .row label{font-size:13px;color:var(--muted);padding-top:7px}
+.modal .row input,.modal .row select,.modal .row textarea{width:100%}
+.modal .acts{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.empty{text-align:center;color:var(--muted);padding:40px}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:10px 0}
+.kpi-click{cursor:pointer;transition:border-color .15s}.kpi-click:hover{border-color:var(--blue)}
+.kpi-click .k-val{font-size:22px;font-weight:600;color:var(--purple)}
+.kpi-click .k-label{font-size:12px;color:var(--muted);margin-top:2px}
+.mod-block{border:1px solid var(--line);border-radius:8px;margin-bottom:14px;overflow:hidden}
+.mod-title{background:#f3f4f6;padding:8px 12px;font-weight:600;font-size:13px;display:flex;justify-content:space-between;align-items:center}
+.mod-count{font-size:11px;color:var(--muted);font-weight:400}
+.mod-table{width:100%;border-collapse:collapse;font-size:12px}
+.mod-table th,.mod-table td{padding:5px 10px;border-bottom:1px solid #eee;text-align:right}
+.mod-table th{background:#fafafa;color:var(--muted);font-weight:500}
+.mod-table th:first-child,.mod-table td:first-child{text-align:left}
+.mod-table tr:hover td{background:#f9fafb}
+.up{color:#16a34a;font-weight:600}.down{color:#dc2626;font-weight:600}
+.bad1{color:#ea580c;font-weight:600}.bad2{color:#dc2626;font-weight:700;background:#fee2e2;padding:0 3px;border-radius:3px}
+.good2{color:#16a34a;font-weight:700}
+.attr-box{background:#fffbeb;border-top:1px solid #fde68a;padding:8px 12px;font-size:12px}
+.attr-h{font-weight:600;color:#b45309;margin-bottom:4px}
+.attr-line{padding:2px 0;line-height:1.5}
+.ver-badge{display:inline-block;background:#7c3aed;color:#fff;font-size:11px;padding:2px 8px;border-radius:10px;margin-left:8px}
+.board-hero{display:flex;align-items:center;gap:12px;padding:14px 18px;background:linear-gradient(100deg,#eef2ff,#faf5ff);border:1px solid #e0e7ff;border-radius:12px;margin-bottom:14px}
+.board-hero h2{margin:0;font-size:17px;color:#3730a3}
+.board-hero .sub{font-size:12px;color:#6b7280}
+.board-filters{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;padding:12px 14px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+.board-filters .fgroup>label{font-weight:600;color:#374151}
+.board-filters select,.board-filters .ms-trigger{background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:7px 10px;font-size:12px;min-width:140px}
+.btn-ghost{font-size:11px;padding:7px 12px;border:1px solid #d1d5db;background:#fff;border-radius:6px;cursor:pointer;color:#6b7280}
+.btn-ghost:hover{background:#f3f4f6}
+.mod-block{border:1px solid #e5e7eb;border-radius:10px;margin-bottom:16px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.mod-title{background:linear-gradient(90deg,#f8fafc,#fff);padding:10px 14px;font-weight:600;font-size:14px;color:#1f2937;border-left:4px solid #6366f1}
+.mod-table{border-collapse:collapse;width:100%;font-size:11px;table-layout:auto}
+.mod-table th,.mod-table td{padding:3px 5px;border-bottom:1px solid #f0f1f3;text-align:center;white-space:nowrap;line-height:1.25}
+.tbl-wrap{overflow:auto;max-height:60vh}
+.store-col{position:sticky;left:0;background:#fff;z-index:2;text-align:left!important;min-width:120px;max-width:150px;overflow:hidden;text-overflow:ellipsis;font-weight:500;padding-left:8px!important}
+thead .store-col{background:#f8fafc}
+.th-inner{display:flex;align-items:center;justify-content:center;gap:2px}
+.th-name{cursor:pointer;color:#374151;font-weight:600;user-select:none}
+.th-name:hover{color:#4f46e5;text-decoration:underline}
+.th-name.sort-active{color:#4f46e5;background:#eef2ff;padding:1px 4px;border-radius:4px}
+.sort-arrow{font-size:11px;margin-left:2px}
+th.col-sorted{background:#eef2ff!important}
+.th-sub{font-weight:400;font-size:9px;color:#9ca3af}
+.col-filter{font-size:9px;padding:0;border:1px solid #e5e7eb;border-radius:3px;background:#fff;color:#6b7280;max-width:42px;cursor:pointer}
+td br{display:block;content:'';margin:1px 0}
+.muted{color:#9ca3af}
+.mod-table th:first-child,.mod-table td:first-child{text-align:left;position:sticky;left:0;background:#fff;z-index:2;min-width:130px;max-width:160px;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.mod-table th:first-child{background:#f8fafc}
+.mod-table th{background:#fafbfc;color:#4b5563;font-weight:600;line-height:1.3}
+.mod-table tbody tr:hover td{background:#f5f7ff}
+.mod-table tr.total-row td{background:#eef2ff!important;font-weight:700;color:#3730a3;border-bottom:2px solid #c7d2fe}
+.mod-table tr.total-row td.store-col{background:#e0e7ff!important}
+.mod-table tr.total-row .muted{color:#93a5c9}
+.star{color:#f59e0b;font-size:11px}
+.cs-low{background:#fee2e2!important;color:#991b1b}.cs-mid{background:#fef3c7!important;color:#92400e}.cs-high{background:#dcfce7!important;color:#166534}
+.legend{display:flex;gap:10px;align-items:center;font-size:11px;color:#6b7280;margin:6px 0 10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:middle;margin-right:3px}
+.filterbar{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.fgroup{position:relative;display:flex;flex-direction:column;gap:4px}
+.fgroup>label{font-size:11px;color:var(--muted)}
+.ms-wrap{position:relative}.ms-trigger{padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;font-size:12px;min-width:120px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ms-trigger.has-sel{background:#eef2ff;border-color:#a5b4fc;color:#4338ca;font-weight:600}
+.ms-trigger .ms-caret{color:#9ca3af;font-size:10px}
+.ms-dropdown{display:none;position:absolute;top:100%;left:0;z-index:30;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.14);width:320px;max-height:360px;overflow:hidden;padding:0}
+.ms-actions{display:flex;gap:6px;padding:9px 10px;border-bottom:1px solid #f3f4f6}
+.ms-actions button{flex:1;font-size:11px;padding:5px 8px;border:1px solid var(--line);background:#fff;border-radius:5px;cursor:pointer;color:#4b5563}
+.ms-actions button:hover{background:#f3f4f6}
+.ms-search-wrap{padding:8px 10px;border-bottom:1px solid #f3f4f6}
+.ms-search-wrap input{width:100%;padding:6px 9px;border:1px solid #d1d5db;border-radius:5px;font-size:12px;box-sizing:border-box}
+.ms-list{max-height:250px;overflow-y:auto;padding:4px 0}
+.ms-list .ms-item{display:flex;align-items:center;gap:9px;padding:6px 11px;font-size:12px;cursor:pointer;line-height:1.35}
+.ms-list .ms-item:hover{background:#f5f3ff}
+.ms-list .ms-item input[type=checkbox]{width:14px;height:14px;flex:0 0 14px;cursor:pointer;accent-color:#7c3aed;margin:0}
+.ms-list .ms-item.checked{background:#eef2ff}
+.ms-list .ms-item .ms-name{color:#374151;word-break:break-all}
+.ms-list .ms-empty{padding:16px;text-align:center;color:#9ca3af;font-size:12px}
+.ms-option{display:flex;align-items:center;gap:6px;padding:4px 6px;font-size:12px;cursor:pointer}.ms-option:hover{background:#f3f4f6}
+.ptabs{display:flex;gap:6px}.ptab{padding:8px 20px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;font-size:14px;color:var(--muted)}
+.ptab.on{background:#eef2ff;color:var(--blue);border-color:#bfdbfe;font-weight:500}
+.sync{font-size:12px;color:var(--muted)}
+.toast{position:fixed;bottom:24px;right:24px;background:#1f2430;color:#fff;padding:11px 18px;border-radius:8px;font-size:13px;z-index:200;opacity:0;transition:opacity .2s}
+.toast.show{opacity:1}
+.filter-bar{display:flex;gap:8px;flex-wrap:wrap}
+.filter-bar select,.filter-bar input{font-size:12px;padding:6px 9px}
+input[type=checkbox]{width:15px;height:15px;cursor:pointer;accent-color:var(--blue)}
+th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
+.bulk-bar{background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 14px;margin-bottom:12px;display:flex;align-items:center;gap:12px;font-size:13px}
+.bulk-bar .cnt{color:#b91c1c;font-weight:600}
+.bulk-bar.hidden{display:none}
+.btab{padding:6px 14px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;font-size:13px;color:var(--muted)}
+.btab.on{background:#eef2ff;color:var(--blue);border-color:#bfdbfe;font-weight:500}
+#boardContent{overflow:auto;max-height:70vh}
+#boardContent table{font-size:12px}
+#boardContent th{position:sticky;top:0;z-index:1}
+#boardContent td,#boardContent th{padding:5px 8px;white-space:nowrap}
+/* 单店诊断 */
+.diag-hero{background:linear-gradient(100deg,#eef2ff,#faf5ff);border:1px solid #e0e7ff;border-radius:12px;padding:18px 22px;margin-bottom:14px}
+.diag-hero h2{font-size:18px;color:#3730a3;margin-bottom:6px}
+.diag-hero .concl{font-size:14px;color:#1f2937;line-height:1.7}
+.diag-sec{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:14px}
+.diag-sec h3{font-size:14px;margin-bottom:12px;color:#3730a3;border-left:3px solid #6366f1;padding-left:8px}
+.diag-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.diag-kpi{border:1px solid var(--line);border-radius:8px;padding:12px;background:#fafbfc}
+.diag-kpi .lbl{font-size:12px;color:var(--muted)}
+.diag-kpi .val{font-size:20px;font-weight:600;color:#1f2937;margin:3px 0}
+.diag-kpi .cmp{font-size:11px}
+.diag-funnel{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.diag-fstep{background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:10px 14px;text-align:center;min-width:110px}
+.diag-fstep .n{font-size:16px;font-weight:600;color:#3730a3}
+.diag-fstep .t{font-size:11px;color:var(--muted)}
+.diag-farr{color:#9ca3af;font-size:14px}
+.diag-issue{padding:8px 12px;border-radius:6px;margin-bottom:6px;font-size:13px;line-height:1.6}
+.diag-issue.bad{background:#fef2f2;border-left:3px solid #dc2626}
+.diag-issue.good{background:#f0fdf4;border-left:3px solid #16a34a}
+.diag-advice{background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 14px;font-size:13px;line-height:1.8;color:#78350f}
+.diag-chain{border-radius:8px;padding:11px 14px;margin-bottom:8px;border-left:4px solid #e5e7eb;background:#f9fafb}
+.diag-chain.bad{background:#fef2f2;border-left-color:#dc2626}
+.diag-chain.warn{background:#fffbeb;border-left-color:#f59e0b}
+.diag-chain.good{background:#f0fdf4;border-left-color:#16a34a}
+.diag-chain .chain-title{font-size:13px;margin-bottom:4px}
+.diag-chain .chain-evi{font-size:12px;color:#374151;line-height:1.6;font-family:monospace}
+.diag-chain .chain-cause{font-size:12px;color:#4b5563;line-height:1.7;margin-top:4px}
+.diag-action-block{margin-bottom:12px;padding:10px 14px;background:#f8fafc;border-radius:8px;border:1px solid var(--line)}
+.diag-action-block .action-h{font-weight:600;color:#3730a3;font-size:13px;margin-bottom:6px}
+.diag-action-block .action-item{font-size:12px;line-height:1.7;color:#1f2937;padding:2px 0 2px 4px}
+.diag-note{font-size:11px;color:var(--muted);margin-top:8px}
+.diag-detail{max-height:300px;overflow:auto}
+.diag-detail table{font-size:11px}
+.diag-detail th,.diag-detail td{padding:4px 6px;white-space:nowrap}
+.astat-tab{padding:5px 12px;border:1px solid var(--line);background:#fff;border-radius:6px;font-size:12px;cursor:pointer;color:#4b5563}
+.astat-tab.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+/* 按周选择日历 */
+.week-cal{position:absolute;z-index:80;background:#fff;border:1px solid #d1d5db;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.16);padding:10px;width:270px;font-size:12px}
+.week-cal .wc-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.week-cal .wc-head button{border:0;background:#f3f4f6;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:13px}
+.week-cal .wc-title{font-weight:600;font-size:13px}
+.week-cal .wc-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.week-cal .wc-dow{text-align:center;color:#9ca3af;font-size:11px;padding:4px 0}
+.week-cal .wc-day{text-align:center;padding:6px 0;border-radius:4px;cursor:pointer;user-select:none}
+.week-cal .wc-day.wk-hover{background:#ede9fe;color:#5b21b6}
+.week-cal .wc-day.wk-sel{background:#8b5cf6;color:#fff;font-weight:600}
+.week-cal .wc-day.wk-out{color:#d1d5db}
+.week-cal .wc-day.wk-today{box-shadow:inset 0 0 0 1px #8b5cf6}
+.week-cal .wc-tip{color:#7c3aed;font-size:11px;margin-top:8px;text-align:center}
+</style>
+</head>
+<body>
+
+<div id="login">
+  <div id="loginBox">
+    <h1>芋圆壹号 · 运营工作台</h1>
+    <p>团队协同 · 数据同步 · 动作跟进</p>
+    <div class="field"><label>姓名</label><input id="loginName" placeholder="如：文卿"></div>
+    <div class="field"><label>密码</label><input id="loginPass" type="password" placeholder="初始密码 1234"></div>
+    <button id="loginBtn" class="btn primary">登录</button>
+    <div id="loginErr"></div>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <div class="logo">芋圆壹号 <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.2</span></div>
+    <nav>
+      <button data-view="board" class="on">数据看板</button>
+      <button data-view="diagMt">美团单店诊断</button>
+      <button data-view="diagSg">闪购单店诊断</button>
+      <button data-view="actions">门店动作</button>
+      <button data-view="todos">待办跟进</button>
+      <button data-view="stores">门店档案</button>
+    </nav>
+    <div class="user"><span class="dot" id="syncDot"></span><span id="whoami"></span><button class="btn" id="logout" style="padding:4px 10px">退出</button></div>
+  </header>
+  <main>
+    <div id="view-board" class="view on">
+      <div class="card">
+        <div class="toolbar">
+          <button class="btn primary" id="upMt">上传美团数据源</button>
+          <button class="btn primary" id="upSg">上传闪购数据源</button>
+          <span class="sync" style="margin-left:8px">直接上传平台后台导出的原始数据，指标自动计算</span>
+          <div class="spacer"></div>
+          <span class="sync" id="boardUpdated"></span>
+        </div>
+        <input type="file" id="fileMt" accept=".xlsx,.xls,.csv" class="hidden">
+        <input type="file" id="fileSg" accept=".xlsx,.xls,.csv" class="hidden">
+        <div id="dataRange" class="sync" style="margin:8px 0;padding:8px 12px;background:#f9fafb;border-radius:6px">正在读取已有数据范围...</div>
+      </div>
+      <div class="card">
+        <div class="board-hero">
+          <div><h2>运营分析看板 <span class="ver-badge">逐店归因版 · 12/06</span></h2>
+          <div class="sub">按监控表口径自动计算 · 每家店逐指标诊断 · <span class="star">★</span> 为你表格里设了色阶的重点指标</div></div>
+        </div>
+        <div class="ptabs" style="margin-bottom:12px">
+          <button class="ptab on" data-plat="美团">美团</button>
+          <button class="ptab" data-plat="闪购">淘宝闪购</button>
+          <button class="ptab" id="tabSummary" data-view="summary" style="border-color:#7c3aed;color:#7c3aed">📊 汇总</button>
+        </div>
+        <!-- ===== 汇总看板（双平台：收入 + 有效订单） ===== -->
+        <div id="summaryView" style="display:none">
+          <div class="board-filters">
+            <div class="fgroup" style="min-width:300px"><label>数据日期（区间）</label>
+              <div style="display:flex;gap:4px;align-items:center">
+                <input type="date" id="smStart" onchange="onSummaryChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
+                <span style="color:#9ca3af">至</span>
+                <input type="date" id="smEnd" onchange="onSummaryChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
+              </div>
+              <div style="display:flex;gap:4px;margin-top:5px">
+                <button class="btn-ghost" onclick="smPreset('latest')">昨日</button>
+                <button class="btn-ghost" onclick="smPreset('lastweek')">上周</button>
+                <button class="btn-ghost" onclick="smPreset('week')">本周</button>
+                <button class="btn-ghost" onclick="smPreset('month')">本月</button>
+                <button class="btn-ghost" onclick="smPreset('all')">全部</button>
+              </div>
+            </div>
+            <div class="fgroup"><label>对比周期</label><select id="smPeriod" onchange="renderSummary()"><option value="日">日环比</option><option value="周">周环比</option><option value="月">月环比</option></select></div>
+            <div class="fgroup"><label>门店（两平台通用）</label><span id="smMS-host"></span></div>
+          </div>
+          <div id="summaryContent"></div>
+        </div>
+        <div id="detailView">        <div class="board-filters">
+          <div class="fgroup" style="min-width:300px"><label>数据日期（区间）</label>
+            <div style="display:flex;gap:4px;align-items:center">
+              <input type="date" id="fBoardStart" onchange="onRangeChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
+              <span style="color:#9ca3af">至</span>
+              <input type="date" id="fBoardEnd" onchange="onRangeChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
+              <button class="btn-ghost" onclick="toggleWeekCal(event)" style="border-color:#7c3aed;color:#7c3aed" title="按周选：鼠标划过任意一天选中整周">📅 按周</button>
+            </div>
+            <div id="weekCal" class="week-cal" style="display:none"></div>
+            <div style="display:flex;gap:4px;margin-top:5px">
+              <button class="btn-ghost" onclick="setDatePreset('latest')">昨日</button>
+              <button class="btn-ghost" onclick="setDatePreset('lastweek')">上周</button>
+              <button class="btn-ghost" onclick="setDatePreset('week')">本周</button>
+              <button class="btn-ghost" onclick="setDatePreset('month')">本月</button>
+              <button class="btn-ghost" onclick="setDatePreset('all')">全部</button>
+            </div>
+          </div>
+          <div class="fgroup"><label>对比周期</label><select id="fPeriod" onchange="renderBoard()"><option value="日">日环比</option><option value="周">周环比</option><option value="月">月环比</option></select>
+            <label style="display:flex;align-items:center;gap:4px;margin-top:5px;font-size:11px;color:var(--muted);cursor:pointer"><input type="checkbox" id="autoPeriodOnWeek" onchange="toggleAutoPeriod(this.checked)" style="cursor:pointer">选整周自动切周环比</label>
+          </div>
+          <div class="fgroup"><label>城市类型</label><select id="fCityType" onchange="renderBoard()"><option value="">全部</option><option>直营</option><option>代理商</option></select></div>
+          <div class="fgroup"><label>门店（可多选）</label>
+            <div class="ms-wrap" id="ms-store-wrap"><div class="ms-trigger" id="ms-store-trigger" onclick="toggleMsStore()"><span id="ms-store-label">全部门店</span><span class="ms-caret">▼</span></div>
+              <div class="ms-dropdown" id="ms-store-dropdown">
+                <div class="ms-actions"><button onclick="setMsStoreAll(true)">全选</button><button onclick="setMsStoreAll(false)">取消全选</button><button onclick="setMsStoreInverse()">反选</button></div>
+                <div class="ms-search-wrap"><input type="text" id="msStoreSearch" placeholder="🔍 搜索门店名…" oninput="syncMs()"></div>
+                <div class="ms-list" id="ms-store-list"></div>
+              </div>
+            </div>
+          </div>
+          <button class="btn-ghost hidden" id="clearSortBtn" onclick="clearSort()" title="取消当前排序">取消排序</button>
+          <button class="btn-ghost" onclick="clearBoardFilters()">清空筛选</button>
+        </div>
+        <div class="legend"><b style="color:#374151">色阶：</b><span><i style="background:#fee2e2"></i>低</span><span><i style="background:#fef3c7"></i>中</span><span><i style="background:#dcfce7"></i>高</span><span style="margin-left:12px"><i style="background:#dc2626"></i>环比大跌需调优</span><span><i style="background:#16a34a"></i>改善</span></div>
+        <div class="sync" id="boardMeta" style="margin-bottom:6px"></div>
+        <div id="boardContent" class="empty">还没有数据，先上传美团/闪购后台导出的原始 Excel</div>
+        </div><!-- /detailView -->
+      </div>
+    </div>
+
+    <!-- 单店诊断：美团 / 闪购 两个 TAB 共用结构 -->
+    <div id="view-diagMt" class="view">
+      <div class="card">
+        <div class="toolbar">
+          <b style="font-size:15px">美团 · 单店诊断</b>
+          <div class="spacer"></div>
+          <button class="btn" id="diagMtMode" onclick="toggleDiagMode('美团')">切换：对外截图版</button>
+          <button class="btn" onclick="copyDiagText('美团')">复制诊断文字</button>
+        </div>
+        <div class="board-filters">
+          <div class="fgroup" style="min-width:230px"><label>选择门店（可搜索）</label>
+            <input type="text" id="diagMtSearch" placeholder="输入店名搜索…" oninput="filterDiagStore('美团')" style="width:100%;padding:6px 9px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
+            <select id="diagMtStore" onchange="onDiagStoreChange('美团')" style="width:100%;min-width:210px;margin-top:4px"></select>
+          </div>
+          <div class="fgroup" style="min-width:290px"><label>诊断日期（区间）</label>
+            <div style="display:flex;gap:4px;align-items:center">
+              <input type="date" id="diagMtStart" onchange="onDiagRangeChange('美团')" style="width:128px;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
+              <span style="color:#9ca3af">至</span>
+              <input type="date" id="diagMtEnd" onchange="onDiagRangeChange('美团')" style="width:128px;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
+            </div>
+            <div style="display:flex;gap:4px;margin-top:5px">
+              <button class="btn-ghost" onclick="setDiagPreset('美团','latest')">昨日</button>
+              <button class="btn-ghost" onclick="setDiagPreset('美团','lastweek')">上周</button>
+              <button class="btn-ghost" onclick="setDiagPreset('美团','week')">本周</button>
+              <button class="btn-ghost" onclick="setDiagPreset('美团','month')">本月</button>
+              <button class="btn-ghost" onclick="setDiagPreset('美团','all')">全部</button>
+            </div>
+          </div>
+          <div class="fgroup"><label>对比周期</label><select id="diagMtPeriod" onchange="renderDiag('美团')"><option value="日">日环比</option><option value="周">周环比</option><option value="月">月环比</option></select></div>
+        </div>
+      </div>
+      <div id="diagMtContent"></div>
+    </div>
+
+    <div id="view-diagSg" class="view">
+      <div class="card">
+        <div class="toolbar">
+          <b style="font-size:15px">淘宝闪购 · 单店诊断</b>
+          <div class="spacer"></div>
+          <button class="btn" id="diagSgMode" onclick="toggleDiagMode('闪购')">切换：对外截图版</button>
+          <button class="btn" onclick="copyDiagText('闪购')">复制诊断文字</button>
+        </div>
+        <div class="board-filters">
+          <div class="fgroup" style="min-width:230px"><label>选择门店（可搜索）</label>
+            <input type="text" id="diagSgSearch" placeholder="输入店名搜索…" oninput="filterDiagStore('闪购')" style="width:100%;padding:6px 9px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
+            <select id="diagSgStore" onchange="onDiagStoreChange('闪购')" style="width:100%;min-width:210px;margin-top:4px"></select>
+          </div>
+          <div class="fgroup" style="min-width:290px"><label>诊断日期（区间）</label>
+            <div style="display:flex;gap:4px;align-items:center">
+              <input type="date" id="diagSgStart" onchange="onDiagRangeChange('闪购')" style="width:128px;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
+              <span style="color:#9ca3af">至</span>
+              <input type="date" id="diagSgEnd" onchange="onDiagRangeChange('闪购')" style="width:128px;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
+            </div>
+            <div style="display:flex;gap:4px;margin-top:5px">
+              <button class="btn-ghost" onclick="setDiagPreset('闪购','latest')">昨日</button>
+              <button class="btn-ghost" onclick="setDiagPreset('闪购','lastweek')">上周</button>
+              <button class="btn-ghost" onclick="setDiagPreset('闪购','week')">本周</button>
+              <button class="btn-ghost" onclick="setDiagPreset('闪购','month')">本月</button>
+              <button class="btn-ghost" onclick="setDiagPreset('闪购','all')">全部</button>
+            </div>
+          </div>
+          <div class="fgroup"><label>对比周期</label><select id="diagSgPeriod" onchange="renderDiag('闪购')"><option value="日">日环比</option><option value="周">周环比</option><option value="月">月环比</option></select></div>
+        </div>
+      </div>
+      <div id="diagSgContent"></div>
+    </div>
+    <div id="view-actions" class="view">
+      <div class="card" id="actionStatsCard">
+        <div class="toolbar" style="margin-bottom:10px;flex-wrap:wrap;gap:8px">
+          <b style="font-size:14px">动作复盘统计</b>
+          <div class="ptabs" style="margin-left:6px">
+            <button class="astat-tab on" data-astat="week">本周</button>
+            <button class="astat-tab" data-astat="month">本月</button>
+            <button class="astat-tab" data-astat="all">全部</button>
+          </div>
+          <div class="ptabs" style="margin-left:6px">
+            <button class="astat-tab on" data-astat-plat="all">全部平台</button>
+            <button class="astat-tab" data-astat-plat="美团">美团</button>
+            <button class="astat-tab" data-astat-plat="闪购">闪购</button>
+          </div>
+          <div class="spacer"></div>
+          <span class="sync" id="actionStatRange"></span>
+        </div>
+        <div class="board-filters" style="margin-bottom:10px" id="actionStatCustom">
+          <div class="fgroup"><label>起始日期</label><input type="date" id="astatLo" onchange="onAstatCustom()" style="width:130px;padding:6px;border:1px solid #d1d5db;border-radius:6px;font-size:12px"></div>
+          <div class="fgroup"><label>结束日期</label><input type="date" id="astatHi" onchange="onAstatCustom()" style="width:130px;padding:6px;border:1px solid #d1d5db;border-radius:6px;font-size:12px"></div>
+          <div class="fgroup" style="align-self:flex-end"><button class="btn-ghost" onclick="setAstatCustom()">按区间统计</button></div>
+        </div>
+        <div id="actionStatBody"></div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><div class="n" id="kpiToday">0</div><div class="l">今日动作</div></div>
+        <div class="kpi"><div class="n" id="kpiWeek">0</div><div class="l">本周动作</div></div>
+        <div class="kpi"><div class="n" id="kpiPending">0</div><div class="l">待跟进</div></div>
+        <div class="kpi"><div class="n" id="kpiDone">0</div><div class="l">已完成</div></div>
+      </div>
+      <div class="card">
+        <div class="toolbar">
+          <button class="btn primary" id="addAction">+ 记一条动作</button>
+          <button class="btn" id="batchImport" style="border-color:#7c3aed;color:#7c3aed">批量导入门店ID</button>
+          <button class="btn undo-btn" onclick="doUndo()" disabled title="撤销上一步 (Ctrl+Z)">↶ 撤销</button>
+          <button class="btn redo-btn" onclick="doRedo()" disabled title="重做 (Ctrl+Shift+Z)">↷ 重做</button>
+          <div class="spacer"></div>
+          <div class="filter-bar">
+            <select id="fDate"><option value="all">全部日期</option><option value="today">今天</option><option value="week">本周</option><option value="month">本月</option></select>
+            <span id="aMS-host"></span>
+            <select id="fPlatform"><option value="all">全部平台</option><option>美团</option><option>闪购</option></select>
+            <select id="fStatus"><option value="all">全部状态</option><option>已完成</option><option>已放弃</option><option>待跟进</option><option>进行中</option></select>
+            <input id="fSearch" placeholder="搜索内容" style="width:140px">
+          </div>
+        </div>
+        <div class="bulk-bar" id="actionBulk">
+          <input type="checkbox" id="actionAll" onchange="toggleAllSel('action',this.checked)" title="全选/取消当前筛选结果">
+          <span>批量：<b class="cnt" id="actionSelN">0</b> 条已选</span>
+          <div class="spacer"></div>
+          <button class="btn danger" id="actionDelBtn" disabled onclick="bulkDelete('action')">批量删除</button>
+          <button class="btn" onclick="clearSel('action')">取消选择</button>
+        </div>
+        <table><thead><tr><th class="ck">选</th><th>日期</th><th>门店</th><th>平台</th><th>动作类型</th><th>具体内容</th><th>执行人</th><th>跟进日期</th><th>状态</th><th>结果备注</th><th></th></tr></thead><tbody id="actionBody"></tbody></table>
+      </div>
+    </div>
+
+    <div id="view-todos" class="view">
+      <div class="card">
+        <div class="toolbar">
+          <button class="btn primary" id="addTodo">+ 新建待办</button>
+          <button class="btn" id="batchTodo" style="border-color:#7c3aed;color:#7c3aed">批量导入门店ID</button>
+          <button class="btn undo-btn" onclick="doUndo()" disabled title="撤销上一步 (Ctrl+Z)">↶ 撤销</button>
+          <button class="btn redo-btn" onclick="doRedo()" disabled title="重做 (Ctrl+Shift+Z)">↷ 重做</button>
+          <div class="spacer"></div>
+          <div class="filter-bar">
+            <span id="tMS-host"></span>
+            <select id="tStatus"><option value="all">全部状态</option><option>待办</option><option>进行中</option><option>已完成</option><option>已放弃</option></select>
+            <input id="tAssigneeSearch" placeholder="搜责任人" oninput="renderFilters()" style="width:96px">
+            <select id="tAssignee"><option value="all">全部责任人</option></select>
+          </div>
+        </div>
+        <div class="bulk-bar" id="todoBulk">
+          <input type="checkbox" id="todoAll" onchange="toggleAllSel('todo',this.checked)" title="全选/取消当前筛选结果">
+          <span>批量：<b class="cnt" id="todoSelN">0</b> 条已选</span>
+          <div class="spacer"></div>
+          <button class="btn danger" id="todoDelBtn" disabled onclick="bulkDelete('todo')">批量删除</button>
+          <button class="btn" onclick="clearSel('todo')">取消选择</button>
+        </div>
+        <table><thead><tr><th class="ck">选</th><th>截止日</th><th>门店</th><th>事项</th><th>责任人</th><th>状态</th><th>备注</th><th></th></tr></thead><tbody id="todoBody"></tbody></table>
+      </div>
+    </div>
+
+    <div id="view-stores" class="view">
+      <div class="card">
+        <div class="toolbar">
+          <button class="btn primary" id="addStore">+ 新增门店</button>
+          <button class="btn" id="importStores">导入 CSV</button>
+          <button class="btn" id="downloadTpl">下载模板</button>
+          <div class="spacer"></div>
+          <span class="sync">共 <span id="storeCount">0</span> 条门店档案（24店 × 2平台）</span>
+        </div>
+        <div class="sync" style="margin-bottom:10px">提示：城市类型、负责人可点「编辑」直接改；导入 CSV 按「门店+平台」更新已有或新增。</div>
+        <div class="bulk-bar" id="storeBulk">
+          <input type="checkbox" id="storeAll" onchange="toggleAllSel('store',this.checked)" title="全选/取消当前筛选结果">
+          <span>批量：<b class="cnt" id="storeSelN">0</b> 条已选</span>
+          <div class="spacer"></div>
+          <button class="btn danger" id="storeDelBtn" disabled onclick="bulkDelete('store')">批量删除</button>
+          <button class="btn" onclick="clearSel('store')">取消选择</button>
+        </div>
+        <table><thead><tr><th class="ck">选</th><th>门店</th><th>平台</th><th>城市类型</th><th>负责人</th><th>备注</th><th></th></tr></thead><tbody id="storeBody"></tbody></table>
+      </div>
+      <div class="card" style="background:#f9fafb">
+        <div style="font-size:13px;color:var(--muted);margin-bottom:8px">数据导入（二期接入）</div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap">
+          <button class="btn" disabled style="opacity:.5">美团数据源 · 上传</button>
+          <button class="btn" disabled style="opacity:.5">闪购数据源 · 上传</button>
+          <span class="sync">战报/诊断接入后开放</span>
+        </div>
+      </div>
+      <input type="file" id="storeCsvFile" accept=".csv" class="hidden">
+    </div>
+  </main>
+</div>
+
+<div id="drillMask" class="modal" style="display:none"><div class="box" style="width:720px;max-height:85vh;overflow:auto" id="drillBox"></div></div>
+<div id="modal" class="modal hidden"><div class="box" id="modalBox"></div></div>
+<div id="toast" class="toast"></div>
+
+<script>
+const SUPA_URL='https://hlqlpbzouoifqbdzeojr.supabase.co';
+const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhscWxwYnpvdW9pZnFiZHplb2pyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODM0MzIsImV4cCI6MjEwMDc1OTQzMn0.TJJ0HXgS_uEaUkL3wR4ZGp3mYbdRIwwVQLfNiHogUB0';
+let sb=null, me=null, acts=[], todos=[], stores=[], members=[];
+const ACT_TYPES=['活动调整','价格调整','商品上下架','评价回复','客诉处理','配送优化','其他'];
+const STATUSES=['待跟进','进行中','已完成','已放弃'];   // 待办/动作状态（兼容历史数据）
+const ACT_STATUS=['已完成','已放弃'];                  // 门店动作=已做的事，只有完成/放弃
+const TODO_STATUS=['待办','进行中','已完成','已放弃'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = () => new Date().toLocaleDateString('sv-SE');
+
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}
+function hd(){return {'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json','x-wy-token':me?(me.token||''):'','Prefer':'return=representation'}}
+
+async function api(table,opts={}){
+  if(opts.method&&opts.method!=='GET')selfWriteUntil=Date.now()+2500;
+  const r=await fetch(SUPA_URL+'/rest/v1/'+table,{headers:hd(),...opts});
+  if(!r.ok){const e=await r.text();throw new Error(e.slice(0,200))}
+  const txt=await r.text();return txt?JSON.parse(txt):[];
+}
+async function login(){
+  try{
+    const name=$('loginName').value.trim(), pass=$('loginPass').value;
+    const r=await fetch(SUPA_URL+'/rest/v1/rpc/wy_login',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_name:name,p_pass:pass})});
+    const res=await r.json();
+    if(!res.ok){$('loginErr').textContent='姓名或密码不对';return}
+    me={name:res.name,role:res.role,stores:Array.isArray(res.stores)?res.stores:[],token:res.token||''};
+    sb=supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:{'x-wy-token':(me.token||'')}}});
+    $('login').classList.add('hidden');$('app').classList.remove('hidden');
+    $('whoami').textContent=me.name+(me.role==='admin'?' · 管理员':' · 成员');
+    await loadAll(); subscribe();
+  }catch(e){
+    const isFetch=/fetch|network|Failed/i.test(e.message||'');
+    const inApp=location.protocol==='file:'&&/MicroMessenger|wxwork|WeChat/i.test(navigator.userAgent);
+    let tip;
+    if(isFetch&&inApp)tip='检测到你在企业微信/微信里打开。请长按文件→「用其他应用打开」→选 Chrome/Edge 浏览器；或在电脑上把文件存到桌面后双击打开。若浏览器打开仍失败，则是公司网络拦截了 supabase.co，需换网络或用公网网址。';
+    else if(isFetch&&location.protocol==='file:')tip='网络请求失败。请把文件存到桌面用 Chrome/Edge 双击打开（不要用微信/企业微信内置浏览器）；如果仍失败，多半是公司网络拦截了 supabase.co，换手机热点或家用网络试试。';
+    else if(isFetch)tip='连不上数据服务器。请检查网络是否能访问 supabase.co（公司内网可能拦截），或换网络重试。';
+    else tip='连接失败：'+String(e.message||'').slice(0,80);
+    $('loginErr').textContent=tip;
+    $('loginErr').style.whiteSpace='normal';$('loginErr').style.lineHeight='1.6';
+  }
+}
+let loadAllSeq=0;  // 并发锁：只认最后一次 loadAll 的结果，防止多次并发加载叠加导致数据翻倍
+async function loadAll(){
+  const seq=++loadAllSeq;
+  try{
+    const [a,t,st,mb]=await Promise.all([api('wy_actions?order=act_date.desc&limit=5000'),api('wy_todos?order=due_date&limit=5000'),api('wy_stores?order=store_name'),api('wy_members?select=name,role,stores')]);
+    if(seq!==loadAllSeq)return;  // 已有更新的加载在跑，丢弃这次结果
+    acts=a;todos=t;stores=st;members=mb;
+    // Supabase 单次最多返回1000行，分页拉取全量；用局部数组避免并发叠加
+    let allRows=[];
+    for(let off=0;off<20000;off+=1000){
+      const part=await api(`wy_raw_data?select=platform,data_date,store_name,fields,uploaded_by,created_at&order=data_date&limit=1000&offset=${off}`);
+      if(seq!==loadAllSeq)return;  // 中途被新加载取代，立即停止
+      allRows=allRows.concat(part);
+      if(part.length<1000)break;
+    }
+    rawData=allRows;
+    // 分析快照表可能未建，单独容错，不影响其他模块
+    boardSnap={};
+    try{
+      const bd=await api('wy_board_data?select=sheet_name,data,uploaded_by,updated_at');
+      bd.forEach(r=>{try{boardSnap[r.sheet_name]=typeof r.data==='string'?JSON.parse(r.data):r.data}catch(e){}});
+      if(bd.length){const ts=Math.max(...bd.map(r=>new Date(r.updated_at).getTime()));$('boardUpdated').textContent='分析数据更新：'+new Date(ts).toLocaleString('zh-CN')}
+    }catch(e){$('boardUpdated').textContent='分析快照表未建（需跑一次 SQL）'}
+    loadRawMeta();
+    // 诊断页初始化放在数据加载完成的同一 try 内，确保一定执行
+    try{initDiag('美团');initDiag('闪购')}catch(e){console.error('诊断初始化失败',e)}
+  }catch(e){if(seq===loadAllSeq)toast('加载失败：'+e.message.slice(0,80))}
+  if(seq!==loadAllSeq)return;  // 被新加载取代：不渲染旧结果
+  renderAll();renderBoard();
+  try{renderDiag('美团');renderDiag('闪购')}catch(e){}
+  loadDiagStatus();  // 异步拉云端诊断状态（表未建则静默用本地）
+}
+let selfWriteUntil=0, bulkBusy=false;  // 自己写入抑制提示 / 批量操作中暂停 realtime 重载
+// 轻量刷新：只重拉动作/待办两表并渲染相关区域，不碰 rawData/看板/诊断（删除/撤销等高频操作用，秒级）
+let refreshSeq=0;
+async function refreshActionsTodos(){
+  const seq=++refreshSeq;
+  try{
+    const [a,t]=await Promise.all([api('wy_actions?order=act_date.desc&limit=5000'),api('wy_todos?order=due_date&limit=5000')]);
+    if(seq!==refreshSeq)return;
+    acts=a;todos=t;
+    renderActions();renderTodos();renderFilters();renderKPI();renderActionStats();
+    updateUndoUI();
+  }catch(e){if(seq===refreshSeq)toast('刷新失败：'+e.message.slice(0,60))}
+}
+function subscribe(){
+  ['wy_actions','wy_todos','wy_stores','wy_raw_data','wy_board_data','wy_diag_status'].forEach(t=>{
+    sb.channel('ch-'+t).on('postgres_changes',{event:'*',schema:'public',table:t},()=>{
+      if(bulkBusy)return;  // 批量删除/导入期间跳过，结束后统一刷新一次
+      const silent=Date.now()<selfWriteUntil;
+      if(t==='wy_diag_status'){loadDiagStatus();if(!silent)toast('诊断状态已同步');return}  // 状态表轻量刷新
+      // 自己写的操作(静默期)：动作/待办变化只轻量刷新，不重拉 rawData/看板/诊断
+      if(silent){
+        if(t==='wy_actions'||t==='wy_todos')refreshActionsTodos();
+        else loadAll();
+        return;
+      }
+      loadAll();toast('数据已同步更新');
+    }).subscribe();
+  });
+}
+function myStores(){return me.role==='admin'?null:new Set(me.stores)}
+function visible(s){const m=myStores();return !m||m.has(s)}
+
+function renderAll(){renderActions();renderTodos();renderStores();renderFilters();renderKPI();renderBoard();renderActionStats()}
+
+// ===== 批量选择/删除（动作/待办/门店） =====
+const sel={action:new Set(),todo:new Set(),store:new Set()};
+function selectableIds(kind){
+  if(kind==='action')return filteredActions().filter(a=>!!me&&(me.role==='admin'||a.actor===me.name)).map(a=>a.id);
+  if(kind==='todo')return todos.filter(x=>visible(x.store_name)).map(x=>x.id);
+  return stores.filter(s=>visible(s.store_name)&&me&&me.role==='admin').map(s=>s.id);
+}
+function toggleSel(kind,id,on){on?sel[kind].add(id):sel[kind].delete(id);syncBulkBar(kind)}
+function toggleAllSel(kind,on){
+  const ids=selectableIds(kind);
+  ids.forEach(id=>on?sel[kind].add(id):sel[kind].delete(id));
+  if(kind==='action')renderActions();else if(kind==='todo')renderTodos();else renderStores();
+  syncBulkBar(kind);
+}
+function clearSel(kind){sel[kind].clear();syncBulkBar(kind);
+  if(kind==='action')renderActions();else if(kind==='todo')renderTodos();else renderStores();}
+function syncBulkBar(kind,rows){
+  const bar=$(kind+'Bulk'), n=$(kind+'SelN');if(!bar||!n)return;
+  n.textContent=sel[kind].size;
+  const btn=$(kind+'DelBtn');if(btn)btn.disabled=sel[kind].size===0;
+  const all=$(kind+'All');if(all){const ids=selectableIds(kind);all.checked=ids.length>0&&ids.every(id=>sel[kind].has(id))}
+}
+async function bulkDelete(kind){
+  const ids=[...sel[kind]];if(!ids.length){toast('请先勾选要删除的记录（勾选行首复选框，或点批量条最左侧全选）');return}
+  const label={action:'动作',todo:'待办',store:'门店档案'}[kind];
+  const extra=kind==='action'?'\n\n关联的效果跟进待办会一并删除。':'';
+  if(!confirm(`确定删除选中的 ${ids.length} 条${label}？${extra}\n\n删除后可用 Ctrl+Z 撤销恢复。`))return;
+  const table={action:'wy_actions',todo:'wy_todos',store:'wy_stores'}[kind];
+  // 删除前抓完整行快照 + 动作级联删除的关联待办（撤销时一起恢复）
+  const src=kind==='action'?acts:(kind==='todo'?todos:stores);
+  const rows=ids.map(id=>src.find(x=>x.id===id)).filter(Boolean);
+  // action删除→其关联todo被级联；todo删除→其关联action变成孤立，需一并清理
+  const cascade=kind==='action'?todos.filter(t=>t.action_id&&ids.includes(t.action_id)):[];
+  const linkedActions=kind==='todo'?acts.filter(a=>rows.some(r=>r.action_id===a.id)):[];
+  const undoOps=[...linkedActions.map(r=>opInsert('wy_actions',r)),...rows.map(r=>opInsert(table,r)),...cascade.map(r=>opInsert('wy_todos',r))];
+  const redoOps=[...cascade.map(r=>opDelete('wy_todos',r.id)),...ids.map(id=>opDelete(table,id)),...linkedActions.map(r=>opDelete('wy_actions',r.id))];
+  // 批量删待办：先断开外键，避免删关联动作时的外键约束问题
+  if(kind==='todo'&&linkedActions.length){
+    try{await api('wy_todos?id=in.('+ids.join(',')+')',{method:'PATCH',body:JSON.stringify({action_id:null})})}catch(e){}
+  }
+  // 一次性批量删除（in 过滤），不再逐条发请求
+  let ok=0,fail=0;
+  bulkBusy=true;  // 暂停 realtime 逐条重载
+  try{
+    const res=await api(table+'?id=in.('+ids.join(',')+')',{method:'DELETE'});
+    ok=Array.isArray(res)?res.length:ids.length;
+    if(kind==='todo'&&linkedActions.length){
+      try{await api('wy_actions?id=in.('+linkedActions.map(a=>a.id).join(',')+')',{method:'DELETE'})}catch(e){}
+    }
+    const logs=ids.map(id=>({table_name:table,row_id:id,actor:me.name,action:'delete',detail:'批量删除 '+label}));
+    try{await api('wy_logs',{method:'POST',body:JSON.stringify(logs)})}catch(e){}
+  }catch(e){
+    for(const id of ids){try{await api(table+'?id=eq.'+id,{method:'DELETE'});ok++}catch(e){fail++}}
+  }
+  bulkBusy=false;
+  if(rows.length)pushUndo(`批量删除${ids.length}条${label}`,undoOps,redoOps);
+  sel[kind].clear();await refreshActionsTodos();
+  toast(`批量删除完成：${ok} 条${fail?'，失败'+fail+' 条（可能无权限或已被他人删除）':''}`);
+}
+
+// ===== 撤销 / 重做栈（动作 + 待办，快照存本地，刷新页面仍在） =====
+// 每条历史 = {label, ts, undo:[{table,op,data}], redo:[{table,op,data}]}
+// op: insert(带完整行,含id) / delete(按id) / patch({id,fields})
+let undoStack=[],redoStack=[];
+const UNDO_KEY='wy_undo_stack',REDO_KEY='wy_redo_stack',UNDO_MAX=50;
+function loadUndoStack(){
+  try{undoStack=JSON.parse(localStorage.getItem(UNDO_KEY)||'[]');redoStack=JSON.parse(localStorage.getItem(REDO_KEY)||'[]')}catch(e){undoStack=[];redoStack=[]}
+  updateUndoUI();
+}
+function saveUndoStack(){
+  try{localStorage.setItem(UNDO_KEY,JSON.stringify(undoStack.slice(-UNDO_MAX)));localStorage.setItem(REDO_KEY,JSON.stringify(redoStack.slice(-UNDO_MAX)))}catch(e){}
+  updateUndoUI();
+}
+// 记录一次操作：undoOps=撤销时执行(恢复操作前)，redoOps=重做时执行(重做操作后)
+function pushUndo(label,undoOps,redoOps){
+  undoStack.push({label,ts:Date.now(),undo:undoOps,redo:redoOps});
+  if(undoStack.length>UNDO_MAX)undoStack.shift();
+  redoStack=[];  // 新操作后清空重做栈
+  saveUndoStack();
+}
+function opInsert(table,row){return{table,op:'insert',data:row}}
+function opDelete(table,id){return{table,op:'delete',data:{id}}}
+function opPatch(table,id,fields){return{table,op:'patch',data:{id,fields}}}
+async function runOps(ops){
+  for(const o of ops){
+    if(o.op==='insert')await api(o.table,{method:'POST',body:JSON.stringify(o.data)});
+    else if(o.op==='delete')await api(o.table+'?id=eq.'+o.data.id,{method:'DELETE'});
+    else if(o.op==='patch')await api(o.table+'?id=eq.'+o.data.id,{method:'PATCH',body:JSON.stringify(o.data.fields)});
+  }
+}
+let undoBusy=false;
+async function doUndo(){
+  if(undoBusy)return;if(!undoStack.length){toast('没有可撤销的操作');return}
+  const rec=undoStack.pop();undoBusy=true;
+  try{await runOps(rec.undo);redoStack.push(rec);saveUndoStack();await refreshActionsTodos();toast('已撤销：'+rec.label)}
+  catch(e){undoStack.push(rec);saveUndoStack();toast('撤销失败：'+e.message.slice(0,90))}
+  finally{undoBusy=false;updateUndoUI()}
+}
+async function doRedo(){
+  if(undoBusy)return;if(!redoStack.length){toast('没有可重做的操作');return}
+  const rec=redoStack.pop();undoBusy=true;
+  try{await runOps(rec.redo);undoStack.push(rec);saveUndoStack();await refreshActionsTodos();toast('已重做：'+rec.label)}
+  catch(e){redoStack.push(rec);saveUndoStack();toast('重做失败：'+e.message.slice(0,90))}
+  finally{undoBusy=false;updateUndoUI()}
+}
+function updateUndoUI(){
+  const u=undoStack.length,r=redoStack.length;
+  document.querySelectorAll('.undo-btn').forEach(b=>{b.disabled=!u;b.title=u?('撤销：'+undoStack[u-1].label+' (Ctrl+Z)'):'没有可撤销的操作'});
+  document.querySelectorAll('.redo-btn').forEach(b=>{b.disabled=!r;b.title=r?('重做：'+redoStack[r-1].label+' (Ctrl+Shift+Z)'):'没有可重做的操作'});
+}
+// 快捷键 Ctrl/Cmd+Z 撤销，Ctrl/Cmd+Shift+Z 或 Ctrl+Y 重做（输入框内不拦截）
+document.addEventListener('keydown',e=>{
+  const tag=(e.target.tagName||'').toLowerCase();if(tag==='input'||tag==='textarea'||tag==='select')return;
+  const mod=e.ctrlKey||e.metaKey;if(!mod)return;
+  if(e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?doRedo():doUndo()}
+  else if(e.key.toLowerCase()==='y'){e.preventDefault();doRedo()}
+});
+// 启动时载入历史栈（登录成功后调用 loadAll 时无所谓，这里直接加载）
+loadUndoStack();
+
+// ===== 数据看板（数据源驱动：自己算全部监控指标 + 日周月环比 + 归因） =====
+let rawData=[], curPlat='美团', selDates=new Set(), selStores=new Set(), boardSnap={};
+const METRIC_DEFS={
+  "美团":[
+  {"m": "门店营收", "n": "优惠前总额", "k": "sum", "f": "优惠前总额"},
+  {"m": "门店营收", "n": "订单收入", "k": "sum", "f": "订单收入"},
+  {"m": "门店营收", "n": "顾客实付", "k": "sum", "f": "顾客实付"},
+  {"m": "门店营收", "n": "补贴及支出（重算）", "k": "combo", "c": ["商家活动支出", "公益捐款", "其它支出", "平台服务费(含佣金和配送服务费)"]},
+  {"m": "门店营收", "n": "平台服务费", "k": "sum", "f": "平台服务费(含佣金和配送服务费)"},
+  {"m": "订单分析", "n": "有效订单", "k": "sum", "f": "有效订单"},
+  {"m": "订单分析", "n": "取消订单", "k": "sum", "f": "取消订单"},
+  {"m": "订单分析", "n": "商责取消订单", "k": "sum", "f": "商责取消订单"},
+  {"m": "客单价", "n": "实付单均价", "k": "ratio", "a": "顾客实付", "b": "有效订单"},
+  {"m": "客单价", "n": "单均收入", "k": "ratio", "a": "订单收入", "b": "有效订单"},
+  {"m": "流量漏斗", "n": "曝光人数", "k": "sum", "f": "曝光人数"},
+  {"m": "流量漏斗", "n": "入店人数", "k": "sum", "f": "入店人数"},
+  {"m": "流量漏斗", "n": "入店转化率", "k": "ratio", "a": "入店人数", "b": "曝光人数"},
+  {"m": "流量漏斗", "n": "下单转化率", "k": "ratio", "a": "下单人数", "b": "入店人数"},
+  {"m": "流量漏斗", "n": "曝光次数", "k": "sum", "f": "曝光次数"},
+  {"m": "流量漏斗", "n": "入店次数", "k": "sum", "f": "入店次数"},
+  {"m": "新老客", "n": "曝光新客", "k": "sum", "f": "曝光新客"},
+  {"m": "新老客", "n": "入店新客", "k": "sum", "f": "入店新客"},
+  {"m": "新老客", "n": "下单新客", "k": "sum", "f": "下单新客"},
+  {"m": "新老客", "n": "曝光老客", "k": "sum", "f": "曝光老客"},
+  {"m": "新老客", "n": "入店老客", "k": "sum", "f": "入店老客"},
+  {"m": "新老客", "n": "下单老客", "k": "sum", "f": "下单老客"},
+  {"m": "新老客", "n": "新客进店转化率", "k": "ratio", "a": "入店新客", "b": "曝光新客"},
+  {"m": "新老客", "n": "老客进店转化率", "k": "ratio", "a": "入店老客", "b": "曝光老客"},
+  {"m": "新老客", "n": "新客下单转化率", "k": "ratio", "a": "下单新客", "b": "入店新客"},
+  {"m": "新老客", "n": "老客下单转化率", "k": "ratio", "a": "下单老客", "b": "入店老客"},
+  {"m": "新老客", "n": "新客占比", "k": "ratio", "a": "下单新客", "b": "下单人数"},
+  {"m": "新老客", "n": "老客占比", "k": "ratio", "a": "下单老客", "b": "下单人数"},
+  {"m": "新老客", "n": "复购率", "k": "last", "f": "复购率"},
+  {"m": "补贴分析", "n": "活动补贴", "k": "sum", "f": "活动补贴"},
+  {"m": "补贴分析", "n": "商家活动支出", "k": "sum", "f": "商家活动支出"},
+  {"m": "补贴分析", "n": "平台活动补贴", "k": "sum", "f": "平台活动补贴"},
+  {"m": "补贴分析", "n": "活动补贴率", "k": "ratio", "a": "活动补贴", "b": "优惠前总额"},
+  {"m": "补贴分析", "n": "商家活动支出率", "k": "ratio", "a": "商家活动支出", "b": "优惠前总额"},
+  {"m": "补贴分析", "n": "平台活动补贴率", "k": "ratio", "a": "平台活动补贴", "b": "优惠前总额"},
+  {"m": "体验分析", "n": "店铺分", "k": "last", "f": "店铺分"},
+  {"m": "体验分析", "n": "综合体验分", "k": "last", "f": "综合体验分"},
+  {"m": "体验分析", "n": "商品质量分", "k": "last", "f": "商品质量分"},
+  {"m": "体验分析", "n": "服务体验分", "k": "last", "f": "服务体验分"},
+  {"m": "体验分析", "n": "商品满意度", "k": "last", "f": "商品满意度"},
+  {"m": "体验分析", "n": "包装满意度", "k": "last", "f": "包装满意度"},
+  {"m": "体验分析", "n": "基础营业时长", "k": "last", "f": "基础营业时长"},
+  {"m": "体验分析", "n": "食品安全负反馈率", "k": "last", "f": "食品安全负反馈率"},
+  {"m": "体验分析", "n": "消息回复率", "k": "last", "f": "消息回复率"},
+  {"m": "体验分析", "n": "优质商品率", "k": "last", "f": "优质商品率"},
+  {"m": "体验分析", "n": "出餐完成上报率", "k": "last", "f": "出餐完成上报率/配送准时率"}
+],
+  "闪购":[
+  {"m": "门店营收", "n": "营业额", "k": "sum", "f": "营业额"},
+  {"m": "门店营收", "n": "收入", "k": "sum", "f": "收入"},
+  {"m": "门店营收", "n": "顾客实付总额", "k": "sum", "f": "顾客实付总额"},
+  {"m": "订单分析", "n": "有效订单", "k": "sum", "f": "有效订单"},
+  {"m": "订单分析", "n": "无效订单", "k": "sum", "f": "无效订单"},
+  {"m": "订单分析", "n": "商责退单数", "k": "sum", "f": "商责退单数"},
+  {"m": "客单价", "n": "单均实付", "k": "ratio", "a": "顾客实付总额", "b": "有效订单"},
+  {"m": "客单价", "n": "单均收入", "k": "ratio", "a": "收入", "b": "有效订单"},
+  {"m": "流量漏斗", "n": "曝光人数", "k": "sum", "f": "曝光人数"},
+  {"m": "流量漏斗", "n": "进店人数", "k": "sum", "f": "进店人数"},
+  {"m": "流量漏斗", "n": "进店转化率", "k": "ratio", "a": "进店人数", "b": "曝光人数"},
+  {"m": "流量漏斗", "n": "下单转化率", "k": "ratio", "a": "下单人数", "b": "进店人数"},
+  {"m": "流量漏斗", "n": "曝光次数", "k": "sum", "f": "曝光次数"},
+  {"m": "流量漏斗", "n": "进店次数", "k": "sum", "f": "进店次数"},
+  {"m": "新老客", "n": "新客曝光人数", "k": "sum", "f": "新客曝光人数"},
+  {"m": "新老客", "n": "新客进店人数", "k": "sum", "f": "新客进店人数"},
+  {"m": "新老客", "n": "新客下单人数", "k": "sum", "f": "新客下单人数"},
+  {"m": "新老客", "n": "老客曝光人数", "k": "sum", "f": "老客曝光人数"},
+  {"m": "新老客", "n": "老客进店人数", "k": "sum", "f": "老客进店人数"},
+  {"m": "新老客", "n": "老客下单人数", "k": "sum", "f": "老客下单人数"},
+  {"m": "新老客", "n": "新客进店转化率", "k": "ratio", "a": "新客进店人数", "b": "新客曝光人数"},
+  {"m": "新老客", "n": "老客进店转化率", "k": "ratio", "a": "老客进店人数", "b": "老客曝光人数"},
+  {"m": "新老客", "n": "新客下单转化率", "k": "ratio", "a": "新客下单人数", "b": "新客进店人数"},
+  {"m": "新老客", "n": "老客下单转化率", "k": "ratio", "a": "老客下单人数", "b": "老客进店人数"},
+  {"m": "新老客", "n": "新客占比", "k": "ratio", "a": "新客下单人数", "b": "下单人数"},
+  {"m": "新老客", "n": "老客占比", "k": "ratio", "a": "老客下单人数", "b": "下单人数"},
+  {"m": "新老客", "n": "近30日复购率", "k": "last", "f": "近30日复购率"},
+  {"m": "商品监控", "n": "上架商品数", "k": "last", "f": "上架商品数"},
+  {"m": "商品监控", "n": "有交易商品数", "k": "last", "f": "有交易商品数"},
+  {"m": "商品监控", "n": "库存不足商品数", "k": "last", "f": "库存不足商品数"},
+  {"m": "商品监控", "n": "活动商品数", "k": "last", "f": "活动商品数"},
+  {"m": "商品监控", "n": "动销率", "k": "ratio", "a": "有交易商品数", "b": "上架商品数"},
+  {"m": "评价分析", "n": "差评订单数", "k": "sum", "f": "差评订单数"},
+  {"m": "评价分析", "n": "投诉订单数", "k": "sum", "f": "投诉订单数"},
+  {"m": "评价分析", "n": "出餐超时订单数", "k": "sum", "f": "出餐超时订单数"},
+  {"m": "评价分析", "n": "单均出餐时长", "k": "last", "f": "单均出餐时长"},
+  {"m": "店铺得分", "n": "店铺评分", "k": "last", "f": "店铺评分"},
+  {"m": "店铺得分", "n": "满意度得分", "k": "last", "f": "满意度得分"},
+  {"m": "店铺得分", "n": "味道得分", "k": "last", "f": "味道得分"},
+  {"m": "店铺得分", "n": "包装得分", "k": "last", "f": "包装得分"},
+  {"m": "补贴分析", "n": "活动总补贴", "k": "sum", "f": "活动总补贴"},
+  {"m": "补贴分析", "n": "商户总补贴", "k": "combo", "c": ["活动补贴", "代金券补贴", "配送费补贴"]},
+  {"m": "补贴分析", "n": "活动补贴", "k": "sum", "f": "活动补贴"},
+  {"m": "补贴分析", "n": "代金券补贴", "k": "sum", "f": "代金券补贴"},
+  {"m": "补贴分析", "n": "配送费补贴", "k": "sum", "f": "配送费补贴"},
+  {"m": "补贴分析", "n": "饿了么补贴", "k": "sum", "f": "饿了么补贴"},
+  {"m": "补贴分析", "n": "代理商补贴", "k": "sum", "f": "代理商补贴"},
+  {"m": "补贴分析", "n": "活动总补贴率", "k": "ratio", "a": "活动总补贴", "b": "营业额"},
+  {"m": "补贴分析", "n": "商户总补贴率", "k": "combo_ratio", "b": "营业额", "c": ["活动补贴", "代金券补贴", "配送费补贴"]},
+  {"m": "补贴分析", "n": "活动补贴率", "k": "ratio", "a": "活动补贴", "b": "营业额"},
+  {"m": "补贴分析", "n": "代金券补贴率", "k": "ratio", "a": "代金券补贴", "b": "营业额"},
+  {"m": "补贴分析", "n": "配送费补贴率", "k": "ratio", "a": "配送费补贴", "b": "营业额"},
+  {"m": "补贴分析", "n": "饿了么补贴率", "k": "ratio", "a": "饿了么补贴", "b": "营业额"},
+  {"m": "补贴分析", "n": "代理商补贴率", "k": "ratio", "a": "代理商补贴", "b": "营业额"},
+  {"m": "平台抽佣", "n": "总抽佣", "k": "combo", "c": ["平台技术服务费", "履约技术服务费"]},
+  {"m": "平台抽佣", "n": "总抽佣率", "k": "combo_ratio", "b": "营业额", "c": ["平台技术服务费", "履约技术服务费"]},
+  {"m": "平台抽佣", "n": "平台技术服务费", "k": "sum", "f": "平台技术服务费"},
+  {"m": "平台抽佣", "n": "平台技术服务费率", "k": "ratio", "a": "平台技术服务费", "b": "营业额"},
+  {"m": "平台抽佣", "n": "履约技术服务费", "k": "sum", "f": "履约技术服务费"},
+  {"m": "平台抽佣", "n": "履约技术服务费率", "k": "ratio", "a": "履约技术服务费", "b": "营业额"},
+  {"m": "近60评价数", "n": "近60日好评数", "k": "last", "f": "近60日好评数"},
+  {"m": "近60评价数", "n": "近60日中评数", "k": "last", "f": "近60日中评数"},
+  {"m": "近60评价数", "n": "近60日差评数", "k": "last", "f": "近60日差评数"},
+  {"m": "近60评价数", "n": "近60日优质评价数", "k": "last", "f": "近60日优质评价数"},
+  {"m": "近60评价数", "n": "近60日订单评价数", "k": "last", "f": "近60日订单评价数"},
+  {"m": "近60评价率", "n": "近60日好评率", "k": "last", "f": "近60日好评率"},
+  {"m": "近60评价率", "n": "近60日中评率", "k": "last", "f": "近60日中评率"},
+  {"m": "近60评价率", "n": "近60日差评率", "k": "last", "f": "近60日差评率"},
+  {"m": "近60评价率", "n": "近60日优质评价率", "k": "last", "f": "近60日优质评价率"},
+  {"m": "近60评价率", "n": "近60日订单评价率", "k": "last", "f": "近60日订单评价率"},
+  {"m": "近60评价率", "n": "近60日差评人工回复率", "k": "last", "f": "近60日差评人工回复率"}
+]
+};
+// 用户 Excel 里设了色阶的重点指标（照色阶存档固化）
+const COLOR_KEYS={
+  '美团':['订单收入','有效订单','曝光人数','入店人数','入店转化率','下单转化率','曝光新客','入店新客','新客进店转化率','老客进店转化率','新客下单转化率','老客下单转化率','新客占比','老客占比','复购率','商家活动支出率','平台活动补贴率','店铺分','综合体验分','商品质量分','服务体验分','商品满意度','包装满意度','消息回复率','出餐完成上报率'],
+  '闪购':['有效订单','曝光人数','进店人数','进店转化率','下单转化率','新客曝光人数','新客进店人数','新客进店转化率','老客进店转化率','新客下单转化率','老客下单转化率','新客占比','老客占比','近30日复购率','动销率','店铺评分','满意度得分','味道得分','包装得分','商户总补贴率','饿了么补贴率','代理商补贴率','总抽佣率']
+};
+// 字段别名：闪购后台字段名与美团不同
+const ALIAS={'入店人数':'进店人数','入店新客':'新客进店人数','曝光新客':'新客曝光人数',
+  '下单新客':'新客下单人数','入店老客':'老客进店人数','曝光老客':'老客曝光人数',
+  '下单老客':'老客下单人数','下单人数':'下单人数'};
+function fval(row,field){
+  const f=typeof row.fields==='string'?JSON.parse(row.fields):row.fields;
+  let k=field;
+  if(curPlat==='闪购'&&ALIAS[field]&&f[ALIAS[field]]!=null)k=ALIAS[field];
+  const v=f[k]; if(v==null||v==='')return 0;
+  const n=parseFloat(String(v).replace(/,/g,''));
+  return isNaN(n)?0:n;
+}
+function cleanV(v){if(v==null)return '';if(v instanceof Date)return v.toLocaleDateString('sv-SE');const s=String(v);if(['#VALUE!','#REF!','#DIV/0!','#NAME?','#N/A'].includes(s))return '';return s}
+function numV(v){const n=parseFloat(String(v==null?'':v).replace(/,/g,''));return isNaN(n)?0:n}
+function parseDateV(v){
+  if(v instanceof Date)return v.toLocaleDateString('sv-SE');
+  if(typeof v==='number'){if(v>10000000){const s=String(Math.floor(v));return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8)}const d=new Date(Date.UTC(1899,11,30)+v*86400000);return d.toISOString().slice(0,10)}
+  const s=cleanV(v).trim();if(/^\d{8}$/.test(s))return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8);return s.slice(0,10);
+}
+function dstr(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function parseD(s){const p=String(s).split('-');return new Date(+p[0],+p[1]-1,+p[2])}
+function allDatesRaw(){return [...new Set(rawData.filter(r=>r.platform===curPlat).map(r=>r.data_date))].sort().reverse()}
+// 选定区间内实际有数据的日期（升序）——用户口径：例如选 11/30~12/6 但数据只到 12/3，本期就只有 11/30~12/3
+function selectedDates(){
+  const all=allDatesRaw();if(!all.length)return[];
+  const s=$('fBoardStart')?.value, e=$('fBoardEnd')?.value;
+  const lo=s||all[all.length-1], hi=e||all[0];
+  return all.filter(d=>d>=lo&&d<=hi).sort();
+}
+// 单个日期往前平移一个周期
+function shiftDate(ds,period){
+  const d=parseD(ds);
+  if(period==='日')d.setDate(d.getDate()-1);
+  else if(period==='周')d.setDate(d.getDate()-7);
+  else if(period==='月'){
+    const day=d.getDate();
+    d.setDate(1);d.setMonth(d.getMonth()-1);           // 先归1号再减月，避免 3/31-1月 溢出成 3/3
+    const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+    d.setDate(Math.min(day,last));                      // 同日；上月无该日则取月末（11/30→10/30, 3/31→2/28）
+  }
+  return dstr(d);
+}
+// 本期/上期：上期 = 本期每个日期平移一个周期，天数天然对齐（周:周一~周四 对 上周一~周四，月同理）
+function periodRange(period,date){
+  const cur=selectedDates();
+  if(!cur.length)return{cur:[],prev:[]};
+  return{cur,prev:cur.map(d=>shiftDate(d,period))};
+}
+function onRangeChange(){
+  const s=$('fBoardStart').value, e=$('fBoardEnd').value;
+  if(s&&e&&s>e)toast('起始日期不能晚于结束日期');
+  renderBoard();
+}
+// ===== 按周选择日历（hover高亮整周，点击选周一~周日） =====
+let weekCalState={y:0,m:0};
+let autoPeriodOnWeek=false;
+try{autoPeriodOnWeek=localStorage.getItem('wy_auto_period_week')==='1'}catch(e){}
+function toggleAutoPeriod(on){autoPeriodOnWeek=on;try{localStorage.setItem('wy_auto_period_week',on?'1':'0')}catch(e){}}
+// 选了整周时，若开关打开则自动切周环比；否则保持现状
+function maybeAutoPeriod(){
+  if(autoPeriodOnWeek&&$('fPeriod'))$('fPeriod').value='周';
+}
+function toggleWeekCal(e){
+  const cal=$('weekCal');if(cal.style.display==='block'){cal.style.display='none';return}
+  const cur=$('fBoardEnd').value||allDatesRaw()[0]||dstr(new Date());
+  const d=parseD(cur);weekCalState={y:d.getFullYear(),m:d.getMonth()};
+  cal.style.display='block';
+  // 定位到按钮下方
+  const btn=e&&e.currentTarget?e.currentTarget:document.querySelector('[onclick="toggleWeekCal(event)"]');
+  if(btn){const r=btn.getBoundingClientRect(),wrap=btn.closest('.board-filters').getBoundingClientRect();cal.style.left=(r.left-wrap.left)+'px';cal.style.top=(r.bottom-wrap.top+4)+'px'}
+  renderWeekCal();
+}
+function weekStart(d){const x=new Date(d);const dow=(x.getDay()+6)%7;x.setDate(x.getDate()-dow);x.setHours(0,0,0,0);return x}
+function renderWeekCal(){
+  const cal=$('weekCal');if(!cal||cal.style.display!=='block')return;
+  const {y,m}=weekCalState;
+  const first=new Date(y,m,1),start=weekStart(first);
+  const today=dstr(new Date());
+  const selStart=$('fBoardStart').value,selEnd=$('fBoardEnd').value;
+  let html=`<div class="wc-head"><button onclick="wcMonth(-1)">‹</button><span class="wc-title">${y}年${m+1}月</span><button onclick="wcMonth(1)">›</button></div>`;
+  html+='<div class="wc-grid">'+['一','二','三','四','五','六','日'].map(x=>`<div class="wc-dow">${x}</div>`).join('');
+  for(let i=0;i<42;i++){
+    const d=new Date(start);d.setDate(start.getDate()+i);
+    const ds=dstr(d),inMonth=d.getMonth()===m;
+    const isSel=ds>=selStart&&ds<=selEnd?' wk-sel':'';
+    const isToday=ds===today?' wk-today':'';
+    html+=`<div class="wc-day${inMonth?'':' wk-out'}${isSel}${isToday}" data-date="${ds}" onmouseenter="wcHover('${ds}')" onclick="wcPick('${ds}')">${d.getDate()}</div>`;
+  }
+  html+='</div><div class="wc-tip">鼠标划过选中整周 · 点击应用</div>';
+  cal.innerHTML=html;
+}
+function wcMonth(delta){const d=new Date(weekCalState.y,weekCalState.m+delta,1);weekCalState={y:d.getFullYear(),m:d.getMonth()};renderWeekCal()}
+function wcHover(ds){
+  const cal=$('weekCal');cal.querySelectorAll('.wc-day').forEach(x=>x.classList.remove('wk-hover'));
+  const ws=weekStart(parseD(ds));
+  for(let i=0;i<7;i++){const d=new Date(ws);d.setDate(ws.getDate()+i);const el=cal.querySelector('[data-date="'+dstr(d)+'"]');if(el)el.classList.add('wk-hover')}
+}
+function wcPick(ds){
+  const ws=weekStart(parseD(ds)),we=new Date(ws);we.setDate(ws.getDate()+6);
+  $('fBoardStart').value=dstr(ws);$('fBoardEnd').value=dstr(we);
+  $('weekCal').style.display='none';
+  maybeAutoPeriod();
+  renderBoard();
+}
+document.addEventListener('click',e=>{const cal=$('weekCal');if(cal&&cal.style.display==='block'&&!cal.contains(e.target)&&!e.target.closest('[onclick*="toggleWeekCal"]'))cal.style.display='none'});
+function setDatePreset(p){
+  const all=allDatesRaw();if(!all.length){toast('还没有数据');return}
+  const latest=parseD(all[0]);let lo,hi=all[0];
+  if(p==='latest')lo=hi=all[0];
+  else if(p==='lastweek'){  // 上周：当前区间整体前移7天，保持天数一致（本周到周四则上周也到周四）
+    const s=$('fBoardStart').value,e=$('fBoardEnd').value;
+    if(s&&e){const ds=parseD(s),de=parseD(e);ds.setDate(ds.getDate()-7);de.setDate(de.getDate()-7);lo=dstr(ds);hi=dstr(de)}
+    else{const ws=weekStart(latest);ws.setDate(ws.getDate()-7);lo=dstr(ws);const we=new Date(ws);we.setDate(ws.getDate()+6);hi=dstr(we)}
+  }
+  else if(p==='week'){const dow=(latest.getDay()+6)%7;const mon=new Date(latest);mon.setDate(mon.getDate()-dow);lo=dstr(mon)}
+  else if(p==='month'){lo=dstr(new Date(latest.getFullYear(),latest.getMonth(),1))}
+  else lo=all[all.length-1];
+  if($('fBoardStart'))$('fBoardStart').value=lo;
+  if($('fBoardEnd'))$('fBoardEnd').value=hi;
+  if(p==='week')maybeAutoPeriod();  // 选整周（本周按钮）时按开关切周环比
+  renderBoard();
+}
+// 计算一个指标在某个日期集合上的值
+// 判断是否为率型（加%、环比用pp）
+// 注意：单均价/单均收入/单均实付 虽是 ratio 类（金额÷订单数），但结果是【金额】，不是率！
+const AVG_WORDS=['单均价','单均收入','单均实付','客单价','单均'];
+const RATE_WORDS=['率','占比'];
+const SCORE_WORDS=['店铺分','体验分','质量分','满意度','得分','营业时长','评分'];
+function isRateDef(def){
+  const n=def.n||'';
+  if(AVG_WORDS.some(w=>n.includes(w)))return false;   // 单均类=金额，最优先
+  if(SCORE_WORDS.some(w=>n.includes(w)))return false;  // 评分类=数值
+  if(def.k==='ratio'||def.k==='combo_ratio')return true;
+  return RATE_WORDS.some(w=>n.includes(w));
+}
+// 数值型里需要保留小数的（评分/时长/单均金额）
+function isDecimalDef(def){
+  const n=def.n||'';
+  return SCORE_WORDS.some(w=>n.includes(w))||AVG_WORDS.some(w=>n.includes(w));
+}
+// 率型原始值可能是 0-1 小数(如0.17)或已是百分数(如90)，统一成小数
+function normRate(v){
+  if(v==null)return null;
+  return Math.abs(v)<=1.5?v:v/100;
+}
+function calcV(rows,def,dates){
+  const sel=rows.filter(r=>dates.includes(r.data_date));
+  if(def.k==='sum')return sel.reduce((a,r)=>a+fval(r,def.f),0);
+  if(def.k==='combo')return sel.reduce((a,r)=>a+def.c.reduce((s,f)=>s+fval(r,f),0),0);
+  if(def.k==='ratio'){
+    const num=sel.reduce((a,r)=>a+fval(r,def.a),0),den=sel.reduce((a,r)=>a+fval(r,def.b),0);
+    return den?num/den:null;
+  }
+  if(def.k==='combo_ratio'){
+    const num=sel.reduce((a,r)=>a+def.c.reduce((s,f)=>s+fval(r,f),0),0),den=sel.reduce((a,r)=>a+fval(r,def.b),0);
+    return den?num/den:null;
+  }
+  if(def.k==='last'){
+    // 存量/评分型：取区间内最后一天，跨店取【平均】（不是求和！店铺分90不该变成2186）
+    const ds=[...new Set(sel.map(r=>r.data_date))].sort().reverse();
+    for(const d of ds){
+      const day=sel.filter(r=>r.data_date===d);
+      const vals=day.map(r=>fval(r,def.f)).filter(v=>v!==0);
+      if(vals.length)return vals.reduce((a,b)=>a+b,0)/vals.length;
+    }
+    return null;
+  }
+  return 0;
+}
+function fmtMetric(def,v){
+  if(v==null||v==='')return '-';
+  if(isRateDef(def)){const r=normRate(v);return r==null?'-':(r*100).toFixed(1)+'%'}
+  if(AVG_WORDS.some(w=>def.n.includes(w)))return Number(v).toFixed(2);  // 单均金额：保留2位小数，不加货币符号
+  if(isDecimalDef(def))return Number(v).toFixed(1);
+  return Math.round(v).toLocaleString('zh-CN');
+}
+function fmtMoM(def,v){
+  if(v==null)return '-';
+  const p=(v*100),cls=p>0?'up':(p<0?'down':'');
+  return `<span class="${cls}">${p>0?'+':''}${p.toFixed(1)}${isRateDef(def)?'pp':'%'}</span>`;
+}
+// 归因：按选定周期找拖后腿门店 + 营收量价拆解
+function worstStores(def,rows,dates,n){
+  const arr=[...new Set(rows.map(r=>r.store_name))].filter(st=>!selStores.size||selStores.has(st)).map(st=>{
+    const rs=rows.filter(r=>r.store_name===st);
+    return {st,v:calcV(rs,def,dates.cur)};
+  }).filter(x=>x.v!=null).sort((a,b)=>a.v-b.v);
+  return arr.slice(0,n);
+}
+function attribution(def,rows,period,date){
+  const rng=periodRange(period,date);
+  const cur=calcV(rows,def,rng.cur),prev=calcV(rows,def,rng.prev);
+  if(cur==null||prev==null)return '';
+  const mom=isRateDef(def)?cur-prev:(prev?cur/prev-1:null);
+  if(mom==null)return '';
+  let out=`<b>${def.n}</b> ${period}环比 <span class="${mom>0?'up':'down'}">${mom>0?'+':''}${(mom*100).toFixed(1)}${isRateDef(def)?'pp':'%'}</span>`;
+  // 营收量价拆解
+  if(/营收|收入|营业额|订单收入/.test(def.n)){
+    const defsAll=METRIC_DEFS[curPlat];
+    const dOrd=defsAll.find(d=>d.n==='有效订单');
+    const dAov=defsAll.find(d=>/单均收入|单均实付|实付单均价/.test(d.n));
+    if(dOrd&&dAov){
+      const oc=calcV(rows,dOrd,rng.cur),op=calcV(rows,dOrd,rng.prev);
+      const ac=calcV(rows,dAov,rng.cur),ap=calcV(rows,dAov,rng.prev);
+      if(op&&ap){const om=oc/op-1,am=ac/ap-1;
+        out+=` ｜ 量价拆解：订单量 ${om>0?'+':''}${(om*100).toFixed(1)}% × 客单价 ${am>0?'+':''}${(am*100).toFixed(1)}% → ${om<0&&am<0?'量价齐跌':om<0?'主要拖累在订单量':am<0?'主要拖累在客单价':'量价齐升'}`;
+      }
+    }
+  }
+  const worst=worstStores(def,rows,rng,3);
+  if(worst.length)out+=`<div style="font-size:11px;color:var(--muted);margin-top:3px">最低门店：${worst.map(w=>w.st.replace('芋圆壹号','')+' '+fmtMetric(def,w.v)).join(' ｜ ')}</div>`;
+  return out;
+}
+// ---------- 门店ID映射与改名同步 ----------
+// 注：storeIdMap(plat) 定义在本文件下方「批量导入门店ID」处，返回普通对象 {ID:店名}，此处上传逻辑共用
+// 门店改名同步：把旧店名在5张表里全改成新店名。返回改动条数说明
+async function renameStoreEverywhere(plat,oldName,newName){
+  if(!oldName||!newName||oldName===newName)return null;
+  const tables=[
+    {t:'wy_raw_data',where:`platform=eq.${plat}&store_name=eq.${encodeURIComponent(oldName)}`},
+    {t:'wy_actions',where:`platform=eq.${plat}&store_name=eq.${encodeURIComponent(oldName)}`},
+    {t:'wy_todos',where:`store_name=eq.${encodeURIComponent(oldName)}`},              // todo无platform列，按店名
+    {t:'wy_diag_status',where:`platform=eq.${plat}&store_name=eq.${encodeURIComponent(oldName)}`},
+    {t:'wy_stores',where:`platform=eq.${plat}&store_name=eq.${encodeURIComponent(oldName)}`}
+  ];
+  let n=0;
+  for(const {t,where} of tables){
+    try{
+      const body={store_name:newName};
+      if(t==='wy_stores')body.updated_at=new Date().toISOString();
+      const r=await api(t+'?'+where,{method:'PATCH',body:JSON.stringify(body)});
+      if(Array.isArray(r))n+=r.length;
+    }catch(e){/* 单表失败不影响其他表 */}
+  }
+  return n;
+}
+// ---------- 上传数据源（保持 wy_raw_data） ----------
+// 找表头行：列名模糊匹配，兼容后台改版（表头不在第一行 / 列名变体）
+function findRawHeader(rows){
+  for(let i=0;i<Math.min(rows.length,20);i++){
+    const head=(rows[i]||[]).map(x=>String(x==null?'':x).trim());
+    const di=head.findIndex(h=>/日期|统计日期|数据日期|下单日期/.test(h));
+    const si=head.findIndex(h=>/门店名称|门店|店铺名称|店铺|商家名称/.test(h));
+    if(di>=0&&si>=0)return{hi:i,head,di,si};
+  }
+  return null;
+}
+function parseRaw(ws,plat){
+  const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
+  if(rows.length<2)return{recs:[],diag:'行数不足2行'};
+  const h=findRawHeader(rows);
+  if(!h)return{recs:[],diag:'前20行没找到含「日期」+「门店」的表头；实际首行：'+(rows[0]||[]).slice(0,15).join(' | ')};
+  const out=[];
+  for(const r of rows.slice(h.hi+1)){
+    if(!r||!r[h.di])continue;
+    const date=parseDateV(r[h.di]);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;
+    const store=cleanV(r[h.si]).trim();
+    if(!store)continue;
+    const fields={};h.head.forEach((k,i)=>{if(k)fields[k]=cleanV(r[i])});
+    // 提取门店ID（稳定主键）：美团「门店id」/ 闪购「门店编号」
+    const storeId=cleanV(fields['门店id']||fields['门店编号']||fields['门店ID']||fields['店铺ID']||'').trim();
+    out.push({platform:plat,data_date:date,store_name:store,store_id:storeId,fields:JSON.stringify(fields)});
+  }
+  return{recs:out,diag:'表头在第'+(h.hi+1)+'行，日期列='+h.head[h.di]+'，门店列='+h.head[h.si]+'，解析'+out.length+'行'};
+}
+// CSV 编码自适应：美团后台导出的是 GBK，闪购/部分是 UTF-8。自动识别避免中文乱码导致表头匹配失败
+function decodeCsv(buf){
+  let txt='';
+  try{txt=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){txt=new TextDecoder('gbk').decode(buf)}
+  // 二次校验：UTF-8 解出来含大量替换符（乱码）则回退 GBK
+  if((txt.match(/\uFFFD/g)||[]).length>2)txt=new TextDecoder('gbk').decode(buf);
+  return txt.replace(/^\uFEFF/,'');
+}
+async function uploadRaw(file,plat){
+  try{
+    toast('正在解析'+plat+'数据...');
+    const isCsv=/\.csv$/i.test(file.name);
+    const wb=isCsv?XLSX.read(decodeCsv(await file.arrayBuffer()),{type:'string',cellDates:true}):XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
+    let recs=[],diag=[];
+    for(const sn of wb.SheetNames){
+      try{
+        const p=parseRaw(wb.Sheets[sn],plat);
+        diag.push('['+sn+'] '+p.diag);
+        if(p.recs.length){recs=p.recs;break}
+      }catch(e){diag.push('['+sn+'] 解析异常 '+e.message.slice(0,60))}
+    }
+    if(!recs.length){toast('没解析到数据：'+diag.join('；').slice(0,180));return}
+    const dates=[...new Set(recs.map(r=>r.data_date))].sort();
+    // 门店对齐：优先用门店ID（稳定主键，改名也能认出），ID缺失/匹配不到再回退到店名括号归一化
+    const normKey=s=>String(s||'').replace(/（/g,'(').replace(/）/g,')').trim();
+    const idMap=storeIdMap(plat);                       // 云端 ID → 现用店名
+    const cloudNames=[...new Set(rawData.filter(r=>r.platform===plat).map(r=>r.store_name))];
+    const cloudMap={};cloudNames.forEach(n=>cloudMap[normKey(n)]=n);
+    const renames=new Map();  // 旧名 → 新名（改名同步用）
+    let byId=0,byName=0;
+    recs.forEach(r=>{
+      const newName=r.store_name;
+      const oldById=r.store_id?idMap[r.store_id]:null;
+      if(oldById&&oldById!==newName){renames.set(oldById,newName);r.store_name=newName;byId++}
+      else if(oldById){r.store_name=oldById;byId++}
+      else{const c=cloudMap[normKey(newName)];if(c&&c!==newName){r.store_name=c;byName++}}
+    });
+    if(renames.size)toast(`检测到 ${renames.size} 家门店改名，正在同步历史记录…`);
+    if(!confirm(`${plat}：${dates[0]} ~ ${dates[dates.length-1]}（${dates.length}天，${recs.length}行）\n按【日期+门店】追加更新${renames.size?`（含 ${renames.size} 家改名同步）`:''}，确认？`))return;
+    // 改名同步：把旧店名在 raw_data/动作/待办/诊断状态/门店档案 里统一改成新名
+    let renamed=0;
+    if(renames.size){
+      toast('正在同步门店改名到历史数据…');
+      for(const [oldN,newN] of renames){
+        const n=await renameStoreEverywhere(plat,oldN,newN);if(n)renamed+=n;
+      }
+      await loadAll();  // 改名后重载，确保后续写入用新店名
+    }
+    let ok=0,fail=0;const tot=recs.length;
+    for(const r of recs){
+      try{
+        const q=`platform=eq.${plat}&data_date=eq.${r.data_date}&store_name=eq.${encodeURIComponent(r.store_name)}`;
+        const ex=await api('wy_raw_data?'+q+'&select=id');
+        if(ex.length)await api('wy_raw_data?id=eq.'+ex[0].id,{method:'PATCH',body:JSON.stringify({fields:r.fields,uploaded_by:me.name})});
+        else await api('wy_raw_data',{method:'POST',body:JSON.stringify({platform:r.platform,data_date:r.data_date,store_name:r.store_name,fields:r.fields,uploaded_by:me.name})});
+        ok++;
+      }catch(e){fail++}
+      if((ok+fail)%50===0)toast(`正在写入 ${plat}：${ok+fail}/${tot} 行…`);
+    }
+    await loadAll();
+    // 上传后强制把日期区间跳到刚传的最新日，避免停在旧日期看不到新数据
+    const upLatest=dates[dates.length-1];
+    if($('fBoardStart'))$('fBoardStart').value=upLatest;
+    if($('fBoardEnd'))$('fBoardEnd').value=upLatest;
+    try{localStorage.setItem('wy_last_date_'+plat,upLatest)}catch(e){}
+    renderBoard();
+    toast(`上传完成：${plat} ${ok} 行，看板已切到 ${upLatest}${renamed?'，改名同步'+renamed+'条':''}${byId?'（ID匹配'+byId+'行）':''}${fail?'，失败'+fail:''}`);
+  }catch(e){toast('上传失败：'+e.message.slice(0,150))}
+}
+// ---------- 筛选 ----------
+function toggleMsStore(){const d=$('ms-store-dropdown');d.style.display=d.style.display==='block'?'none':'block'}
+function setMsStoreAll(v){selStores=v?new Set(allStoresRaw()):new Set();syncMs();renderBoard()}
+function allStoresRaw(){return[...new Set(rawData.filter(r=>r.platform===curPlat).map(r=>r.store_name))].sort()}
+function updateMsTrigger(){
+  const trigger=$('ms-store-trigger'),label=$('ms-store-label');
+  if(label)label.textContent=selStores.size?`已选 ${selStores.size} 家门店`:'全部门店';
+  if(trigger)trigger.classList.toggle('has-sel',selStores.size>0);
+}
+function syncMs(){
+  updateMsTrigger();
+  const sl=$('ms-store-list');
+  if(sl){
+    const kw=($('msStoreSearch').value||'').trim();
+    const list=allStoresRaw().filter(st=>!kw||normStore(st).includes(normStore(kw)));
+    sl.innerHTML=list.length?list.map(st=>`<label class="ms-item${selStores.has(st)?' checked':''}"><input type="checkbox" value="${esc(st)}" ${selStores.has(st)?'checked':''} onchange="toggleStore(this)"><span class="ms-name">${esc(st)}</span></label>`).join(''):'<div class="ms-empty">无匹配门店</div>';
+  }
+}
+function setMsStoreInverse(){const all=allStoresRaw();selStores=new Set(all.filter(s=>!selStores.has(s)));syncMs();renderBoard()}
+function toggleStore(el){const st=el.value;if(el.checked)selStores.add(st);else selStores.delete(st);const item=el.closest('.ms-item');if(item)item.classList.toggle('checked',el.checked);updateMsTrigger();renderBoard()}
+
+// ===== 通用多选门店筛选（动作页/待办页共用，复用 .ms-* 样式） =====
+const multiStoreCfg={
+  action:{sel:new Set(),prefix:'aMS',all:[],render:()=>renderActions()},
+  todo:{sel:new Set(),prefix:'tMS',all:[],render:()=>renderTodos()},
+  summary:{sel:new Set(),prefix:'smMS',all:[],render:()=>renderSummary()}
+};
+function msAllStores(){return [...new Set([...rawData.map(r=>r.store_name),...stores.map(s=>s.store_name)])].filter(Boolean).sort()}
+function msHtml(kind){
+  const cfg=multiStoreCfg[kind],p=cfg.prefix;
+  return `<div class="ms-wrap" id="${p}-wrap"><div class="ms-trigger" id="${p}-trigger" onclick="msToggle('${kind}')"><span id="${p}-label">全部门店</span><span class="ms-caret">▼</span></div>
+    <div class="ms-dropdown" id="${p}-dropdown">
+      <div class="ms-actions"><button onclick="msAll('${kind}',true)">全选</button><button onclick="msAll('${kind}',false)">取消全选</button><button onclick="msInverse('${kind}')">反选</button></div>
+      <div class="ms-search-wrap"><input type="text" id="${p}-search" placeholder="🔍 搜索门店名…" oninput="msRender('${kind}')"></div>
+      <div class="ms-list" id="${p}-list"></div>
+    </div></div>`;
+}
+function msToggle(kind){const d=$(multiStoreCfg[kind].prefix+'-dropdown');d.style.display=d.style.display==='block'?'none':'block';if(d.style.display==='block')msRender(kind)}
+function msRender(kind){
+  const cfg=multiStoreCfg[kind],p=cfg.prefix;
+  const trigger=$(p+'-trigger'),label=$(p+'-label');
+  if(label)label.textContent=cfg.sel.size?`已选 ${cfg.sel.size} 家门店`:'全部门店';
+  if(trigger)trigger.classList.toggle('has-sel',cfg.sel.size>0);
+  const sl=$(p+'-list');if(!sl)return;
+  const kw=($(p+'-search').value||'').trim();
+  const list=cfg.all.filter(st=>!kw||normStore(st).includes(normStore(kw)));
+  sl.innerHTML=list.length?list.map(st=>`<label class="ms-item${cfg.sel.has(st)?' checked':''}"><input type="checkbox" value="${esc(st)}" ${cfg.sel.has(st)?'checked':''} onchange="msPick('${kind}',this)"><span class="ms-name">${esc(st)}</span></label>`).join(''):'<div class="ms-empty">无匹配门店</div>';
+}
+function msPick(kind,el){
+  const cfg=multiStoreCfg[kind],st=el.value;
+  if(el.checked)cfg.sel.add(st);else cfg.sel.delete(st);
+  const item=el.closest('.ms-item');if(item)item.classList.toggle('checked',el.checked);
+  const label=$(cfg.prefix+'-label'),trigger=$(cfg.prefix+'-trigger');
+  if(label)label.textContent=cfg.sel.size?`已选 ${cfg.sel.size} 家门店`:'全部门店';
+  if(trigger)trigger.classList.toggle('has-sel',cfg.sel.size>0);
+  if(sel[kind])sel[kind].clear();  // 筛选变了清空勾选行（summary 无批量勾选）
+  cfg.render();
+}
+function msAll(kind,on){const cfg=multiStoreCfg[kind];cfg.sel=on?new Set(cfg.all):new Set();msRender(kind);if(sel[kind])sel[kind].clear();cfg.render()}
+function msInverse(kind){const cfg=multiStoreCfg[kind];cfg.sel=new Set(cfg.all.filter(s=>!cfg.sel.has(s)));msRender(kind);if(sel[kind])sel[kind].clear();cfg.render()}
+function msMatch(kind,storeName){const cfg=multiStoreCfg[kind];if(!cfg.sel.size)return true;for(const s of cfg.sel)if(normStore(s)===normStore(storeName))return true;return false}
+// 点击外部关闭两个多选下拉
+document.addEventListener('click',e=>{['action','todo','summary'].forEach(kind=>{const d=$(multiStoreCfg[kind].prefix+'-dropdown');if(d&&d.style.display==='block'&&!d.contains(e.target)&&!e.target.closest('[onclick*="msToggle"]'))d.style.display='none'})});
+// ===== 汇总看板：双平台（收入 + 有效订单） =====
+// 口径：美团收入=fields['订单收入']，闪购收入=fields['收入']；有效订单=两平台 fields['有效订单']
+let smDetailTab='all';  // 每日明细/趋势维度：all=合计 / 美团 / 闪购
+function setSmDetailTab(t){smDetailTab=t;renderSummary()}
+const SM_PLATS=[{key:'美团',label:'美团',color:'#f59e0b'},{key:'闪购',label:'淘宝闪购',color:'#3b82f6'}];
+function smField(plat){return plat==='美团'?'订单收入':'收入'}
+function smDates(){
+  const all=[...new Set(rawData.map(r=>r.data_date))].sort().reverse();
+  const s=$('smStart').value,e=$('smEnd').value;
+  const lo=s||all[all.length-1],hi=e||all[0];
+  return all.filter(d=>d>=lo&&d<=hi).sort();
+}
+function smRows(plat){const ids=multiStoreCfg.summary.sel;return rawData.filter(r=>r.platform===plat&&(!ids.size||ids.has(r.store_name)||[...ids].some(x=>normStore(x)===normStore(r.store_name))))}
+function smVal(plat,dates,metric){const rows=smRows(plat).filter(r=>dates.includes(r.data_date));
+  return rows.reduce((a,r)=>{const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;return a+(metric==='order'?Number(f['有效订单']||0):Number(f[smField(plat)]||0))},0);
+}
+function smShift(dates,period){ // 本期日期按周期前移，返回对比日期数组
+  return dates.map(ds=>{const d=parseD(ds);if(period==='日')d.setDate(d.getDate()-1);else if(period==='周')d.setDate(d.getDate()-7);else d.setMonth(d.getMonth()-1);return dstr(d)});
+}
+function smPct(cur,prev){if(prev==null||prev===0)return null;return cur/prev-1}
+function smFmt(v,isMoney){if(v==null)return '-';return isMoney?'¥'+v.toLocaleString('zh-CN',{maximumFractionDigits:0}):Math.round(v).toLocaleString('zh-CN')}
+function smMomHtml(p,isMoney){if(p==null)return '<span class="muted">-</span>';const cls=p>0?'up':(p<0?'down':'');return `<span class="${cls}" style="color:${p>0?'#16a34a':(p<0?'#dc2626':'#6b7280')};font-size:11px">${p>0?'+':''}${(p*100).toFixed(1)}%</span>`}
+function smPreset(p){
+  const all=[...new Set(rawData.map(r=>r.data_date))].sort().reverse();if(!all.length){toast('还没有数据');return}
+  const latest=parseD(all[0]);let lo,hi=all[0];
+  if(p==='latest')lo=hi=all[0];
+  else if(p==='lastweek'){const s=$('smStart').value,e=$('smEnd').value;if(s&&e){const ds=parseD(s),de=parseD(e);ds.setDate(ds.getDate()-7);de.setDate(de.getDate()-7);lo=dstr(ds);hi=dstr(de)}else{const ws=weekStart(latest);ws.setDate(ws.getDate()-7);lo=dstr(ws);const we=new Date(ws);we.setDate(we.getDate()+6);hi=dstr(we)}}
+  else if(p==='week'){const dow=(latest.getDay()+6)%7;const mon=new Date(latest);mon.setDate(mon.getDate()-dow);lo=dstr(mon)}
+  else if(p==='month')lo=dstr(new Date(latest.getFullYear(),latest.getMonth(),1));
+  else lo=all[all.length-1];
+  $('smStart').value=lo;$('smEnd').value=hi;renderSummary();
+}
+function onSummaryChange(){renderSummary()}
+function renderSummary(){
+  const box=$('summaryContent');if(!box)return;
+  const dates=smDates(),period=$('smPeriod').value,prevDates=smShift(dates,period);
+  if(!dates.length){box.innerHTML='<div class="empty" style="padding:30px">该范围没有数据</div>';return}
+  // 平台对比表（截图3形式）：两个平台各算 收入/有效订单 + 环比
+  let html='<div class="card" style="margin-bottom:14px"><div style="font-weight:600;font-size:14px;margin-bottom:10px">平台对比 <span style="font-size:11px;color:var(--muted);font-weight:400">本期 '+dates[0]+' ~ '+dates[dates.length-1]+'（'+dates.length+'天）· '+period+'环比</span></div>';
+  html+='<table class="mod-table" style="width:100%"><thead><tr><th style="text-align:left">指标</th>';
+  SM_PLATS.forEach(p=>html+=`<th style="text-align:right;color:${p.color}">${p.label}</th>`);
+  html+='<th style="text-align:right">合计</th></tr></thead><tbody>';
+  [['有效订单','order',false],['收入（实收）','money',true]].forEach(([label,metric,isMoney])=>{
+    html+=`<tr><td style="text-align:left;font-weight:600">${label}</td>`;
+    let totalCur=0,totalPrev=0;
+    SM_PLATS.forEach(p=>{const c=smVal(p.key,dates,metric),pv=smVal(p.key,prevDates,metric);totalCur+=c;totalPrev+=pv;html+=`<td style="text-align:right">${smFmt(c,isMoney)}<br>${smMomHtml(smPct(c,pv),isMoney)}</td>`});
+    // 合计环比 = 两平台合计本期 vs 两平台合计上期（不是各平台环比的简单平均）
+    html+=`<td style="text-align:right;font-weight:600;background:#f8fafc">${smFmt(totalCur,isMoney)}<br>${smMomHtml(smPct(totalCur,totalPrev),isMoney)}</td></tr>`;
+  });
+  html+='</tbody></table></div>';
+  // 日期明细+趋势图（截图2形式）；按 smDetailTab 决定看合计/美团/闪购
+  const plats=smDetailTab==='all'?['美团','闪购']:[smDetailTab];
+  const tabLabel=smDetailTab==='all'?'合计':(smDetailTab==='美团'?'美团':'淘宝闪购');
+  const rows=dates.map(ds=>{const one=[ds];const prevDs=smShift(one,period)[0];
+    const o=plats.reduce((a,p)=>a+smVal(p,one,'order'),0);
+    const po=plats.reduce((a,p)=>a+smVal(p,[prevDs],'order'),0);
+    const rv=plats.reduce((a,p)=>a+smVal(p,one,'money'),0);
+    const pr=plats.reduce((a,p)=>a+smVal(p,[prevDs],'money'),0);
+    return{ds,orders:o,prevOrders:po,rev:rv,prevRev:pr};
+  });
+  html+=`<div class="card"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px"><span style="font-weight:600;font-size:14px">每日明细 + 趋势</span><span style="display:flex;gap:4px">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div><div style="display:flex;gap:16px;align-items:flex-start"><div style="flex:1;max-height:340px;overflow:auto">`;
+  html+=`<table class="mod-table" style="width:100%"><thead><tr><th>日期</th><th>订单(${tabLabel})</th><th>上期订单</th><th>环比</th><th>实收(${tabLabel})</th><th>上期实收</th><th>环比</th></tr></thead><tbody>`;
+  rows.forEach(r=>{
+    const op=smPct(r.orders,r.prevOrders),rp=smPct(r.rev,r.prevRev);
+    html+=`<tr><td>${r.ds.slice(5)}</td><td>${r.orders}</td><td class="muted">${r.prevOrders}</td><td>${smMomHtml(op)}</td><td>${smFmt(r.rev,true)}</td><td class="muted">${smFmt(r.prevRev,true)}</td><td>${smMomHtml(rp)}</td></tr>`;
+  });
+  html+='</tbody></table></div><div style="width:46%;min-width:280px"><div id="smTrend" style="height:300px"></div></div></div></div>';
+  box.innerHTML=html;
+  drawSmTrend(rows,tabLabel);
+}
+function drawSmTrend(rows,label){
+  const el=$('smTrend');if(!el||!rows.length)return;
+  const tag=label||'合计';
+  // 纯SVG折线 + 交互式tooltip：订单(橙) + 实收(蓝)，鼠标移到任意位置吸附最近一天显示完整数据
+  const w=Math.max(el.clientWidth||420,360),h=280,pad=38;
+  const maxO=Math.max(...rows.map(r=>r.orders),1),maxR=Math.max(...rows.map(r=>r.rev),1);
+  const n=rows.length,x=i=>pad+(w-2*pad)*(n===1?0.5:i/(n-1)),yO=v=>h-32-(h-64)*(v/maxO),yR=v=>h-32-(h-64)*(v/maxR);
+  const pathO=rows.map((r,i)=>(i?'L':'M')+x(i).toFixed(1)+','+yO(r.orders).toFixed(1)).join(' ');
+  const pathR=rows.map((r,i)=>(i?'L':'M')+x(i).toFixed(1)+','+yR(r.rev).toFixed(1)).join(' ');
+  let dotsO='',dotsR='';
+  rows.forEach((r,i)=>{
+    if(n<=14||i%Math.ceil(n/14)===0){
+      dotsO+=`<circle cx="${x(i).toFixed(1)}" cy="${yO(r.orders).toFixed(1)}" r="2.8" fill="#f59e0b" stroke="#fff" stroke-width="1"/>`;
+      dotsR+=`<circle cx="${x(i).toFixed(1)}" cy="${yR(r.rev).toFixed(1)}" r="2.8" fill="#3b82f6" stroke="#fff" stroke-width="1"/>`;
+    }
+  });
+  el.innerHTML=`<div style="position:relative">
+    <svg id="smTrendSvg" width="100%" height="${h}" viewBox="0 0 ${w} ${h}" style="font-size:10px;color:#9ca3af;cursor:crosshair">
+      <line x1="${pad}" y1="${h-32}" x2="${w-pad}" y2="${h-32}" stroke="#e5e7eb"/>
+      <path d="${pathO}" fill="none" stroke="#f59e0b" stroke-width="2"/>
+      <path d="${pathR}" fill="none" stroke="#3b82f6" stroke-width="2" stroke-dasharray="4 3"/>
+      ${dotsO}${dotsR}
+      <g id="smHover" style="display:none"><line id="smHoverLine" y1="20" y2="${h-32}" stroke="#9ca3af" stroke-width="1" stroke-dasharray="3 3"/><circle id="smHoverO" r="4.5" fill="#f59e0b" stroke="#fff" stroke-width="1.5"/><circle id="smHoverR" r="4.5" fill="#3b82f6" stroke="#fff" stroke-width="1.5"/></g>
+      <text x="${pad}" y="13" fill="#f59e0b" font-weight="600">━ ${tag}订单(峰值 ${maxO.toLocaleString()})</text>
+      <text x="${pad+150}" y="13" fill="#3b82f6" font-weight="600">┄ ${tag}实收(峰值 ¥${Math.round(maxR).toLocaleString()})</text>
+      <text x="${pad}" y="${h-10}">${rows[0].ds.slice(5)}</text>
+      <text x="${w-pad-34}" y="${h-10}">${rows[rows.length-1].ds.slice(5)}</text>
+      <rect id="smHit" x="${pad}" y="20" width="${w-2*pad}" height="${h-52}" fill="transparent"/>
+    </svg>
+    <div id="smTip" style="display:none;position:absolute;z-index:5;pointer-events:none;background:#1f2937;color:#fff;border-radius:7px;padding:8px 10px;font-size:11px;line-height:1.6;box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:nowrap"></div>
+  </div>`;
+  // 悬浮交互
+  const svg=$('smTrendSvg'),hit=$('smHit'),hover=$('smHover'),hl=$('smHoverLine'),ho=$('smHoverO'),hr=$('smHoverR'),tip=$('smTip');
+  const fmt=v=>Number(v||0).toLocaleString('zh-CN',{maximumFractionDigits:0});
+  const showTip=i=>{
+    const r=rows[i];if(!r)return;
+    hover.style.display='';
+    hl.setAttribute('x1',x(i));hl.setAttribute('x2',x(i));
+    ho.setAttribute('cx',x(i));ho.setAttribute('cy',yO(r.orders));
+    hr.setAttribute('cx',x(i));hr.setAttribute('cy',yR(r.rev));
+    const op=smPct(r.orders,r.prevOrders),rp=smPct(r.rev,r.prevRev);
+    const col=p=>p==null?'#9ca3af':(p>0?'#4ade80':(p<0?'#f87171':'#9ca3af'));
+    const fmtP=p=>p==null?'-':(p>0?'+':'')+(p*100).toFixed(1)+'%';
+    tip.innerHTML=`<div style="font-weight:600;border-bottom:1px solid #4b5563;padding-bottom:4px;margin-bottom:4px">${r.ds} · ${tag}</div>
+      <div><span style="color:#fbbf24">●</span> 订单 <b>${fmt(r.orders)}</b> <span style="color:${col(op)}">${fmtP(op)}</span></div>
+      <div style="color:#9ca3af;font-size:10px">上期 ${fmt(r.prevOrders)}</div>
+      <div><span style="color:#60a5fa">●</span> 实收 <b>¥${fmt(r.rev)}</b> <span style="color:${col(rp)}">${fmtP(rp)}</span></div>
+      <div style="color:#9ca3af;font-size:10px">上期 ¥${fmt(r.prevRev)}</div>`;
+    tip.style.display='block';
+    const svgRect=svg.getBoundingClientRect();
+    const px=svgRect.width*(x(i)/w);
+    // 提示框靠左/靠右自动翻转，避免溢出
+    let left=px+14;if(left+tip.offsetWidth>svgRect.width)left=px-tip.offsetWidth-14;if(left<0)left=0;
+    tip.style.left=left+'px';tip.style.top=(svgRect.height*(yO(r.orders)/h)-10)+'px';
+  };
+  const onMove=e=>{
+    const rect=svg.getBoundingClientRect();
+    const vx=(e.clientX-rect.left)/rect.width*w;
+    let i=Math.round((vx-pad)/(w-2*pad)*(n-1));
+    i=Math.max(0,Math.min(n-1,i));
+    showTip(i);
+  };
+  hit.addEventListener('mousemove',onMove);
+  hit.addEventListener('mouseleave',()=>{hover.style.display='none';tip.style.display='none'});
+}
+function loadRawMeta(){
+  const ds=[...new Set(rawData.filter(r=>r.platform==='美团').map(r=>r.data_date))].sort();
+  const gs=[...new Set(rawData.filter(r=>r.platform==='闪购').map(r=>r.data_date))].sort();
+  $('dataRange').innerHTML=`<b>数据源：</b>美团 ${ds.length?ds[0]+' ~ '+ds[ds.length-1]+'（'+ds.length+'天）':'未上传'} ｜ 淘宝闪购 ${gs.length?gs[0]+' ~ '+gs[gs.length-1]+'（'+gs.length+'天）':'未上传'}　<span style="color:#7c3aed">★=你设了色阶的重点指标</span>`;
+  const all=[...new Set(rawData.filter(r=>r.platform===curPlat).map(r=>r.data_date))].sort();
+  const bs=$('fBoardStart'), be=$('fBoardEnd');
+  if(bs&&be){
+    bs.min=be.min=all.length?all[0]:'';bs.max=be.max=all.length?all[all.length-1]:'';
+    if(all.length){
+      const newest=all[all.length-1];
+      const key='wy_last_date_'+curPlat;
+      const last=localStorage.getItem(key)||'';
+      // 数据变新了（上次看到的最新日 < 现在的最新日）→ 自动跳到最新；否则保留用户选的
+      const advanced=!last||last<newest;
+      if(advanced||!bs.value||!all.includes(bs.value))bs.value=newest;
+      if(advanced||!be.value||!all.includes(be.value))be.value=newest;
+      try{localStorage.setItem(key,newest)}catch(e){}
+    }
+  }
+  syncMs();
+}
+// ---------- 展示：按模块分板块 → 每家店一行 → 异常定位 ----------
+function cellVal(rowsByStore,st,def,dates){
+  return calcV(rowsByStore[st]||[],def,dates);
+}
+function momVal(rowsByStore,st,def,p,mds){
+  const c=cellVal(rowsByStore,st,def,mds[p].cur),pv=cellVal(rowsByStore,st,def,mds[p].prev);
+  if(c==null||pv==null||pv===0)return null;
+  return isRateDef(def)?(c-pv):(c/pv-1);
+}
+// 异常等级：跌幅越大越严重（率型用pp，数值型用%）
+function momClass(def,v){
+  if(v==null)return '';
+  const pct=v*100; // 率型v已是百分点小数差(如-0.05表示-5pp)
+  if(isRateDef(def)){
+    if(pct<=-5)return 'bad2';   // 跌超5pp
+    if(pct<=-2)return 'bad1';
+    if(pct>=5)return 'good2';
+  }else{
+    if(pct<=-30)return 'bad2';
+    if(pct<=-15)return 'bad1';
+    if(pct>=30)return 'good2';
+  }
+  return '';
+}
+// 色阶着色：重点指标按本期值在门店间的分位着色（低红-中黄-高绿）
+function csClass(def,v,allVals){
+  if(!COLOR_KEYS[curPlat].includes(def.n))return '';
+  if(v==null)return '';
+  const vals=allVals.filter(x=>x!=null).sort((a,b)=>a-b);
+  if(vals.length<2)return '';
+  const p1=vals[Math.floor(vals.length*0.33)], p2=vals[Math.floor(vals.length*0.66)];
+  if(v<=p1)return 'cs-low';
+  if(v<=p2)return 'cs-mid';
+  return 'cs-high';
+}
+function storeCity(st){
+  // 优先用门店档案（权威，你在门店档案页维护）；店名括号全/半角归一化匹配
+  const m=stores.find(x=>x.platform===curPlat&&x.city_type&&normStore(x.store_name)===normStore(st));
+  if(m)return m.city_type;
+  // 档案缺失时回退数据行的「是否直营」（闪购有此字段）；美团无此字段，不拿城市名冒充城市类型
+  const rec=rawData.find(r=>r.platform===curPlat&&r.store_name===st);
+  if(rec){const f=typeof rec.fields==='string'?JSON.parse(rec.fields):rec.fields;
+    if(f['是否直营']!=null)return String(f['是否直营']).includes('是')?'直营':'代理商';}
+  return '';
+}
+function clearBoardFilters(){
+  selStores=new Set(); colFilter={}; sortState={metric:'',dir:'desc'};
+  if($('fCityType'))$('fCityType').value='';
+  if($('fPeriod'))$('fPeriod').value='日';
+  setDatePreset('latest');  // 日期回到最新日
+  syncMs();renderBoard();
+}
+// 三大板块（用户指定合并）
+const SUPER_GROUPS={
+  '美团':[
+    {name:'营收 · 订单 · 客单价 · 抽佣', mods:['门店营收','订单分析','客单价','补贴分析']},
+    {name:'流量漏斗 · 新老客', mods:['流量漏斗','新老客']},
+    {name:'体验得分 · 评价 · 商品', mods:['体验分析']}
+  ],
+  '闪购':[
+    {name:'营收 · 订单 · 客单价 · 抽佣', mods:['门店营收','订单分析','客单价','补贴分析','平台抽佣']},
+    {name:'流量漏斗 · 新老客', mods:['流量漏斗','新老客']},
+    {name:'店铺分 · 评价 · 商品', mods:['店铺得分','评价分析','商品监控','近60评价数','近60评价率']}
+  ]
+};
+let sortState={metric:'',dir:'desc'}, colFilter={};
+// 合计行口径（关键，别搞错）：
+//  - sum/combo（数）：各店各天原始值求和
+//  - ratio/combo_ratio（率）：分子总和 ÷ 分母总和（不是各店率的平均！）
+//  - last（存量/评分，如店铺分/复购率/动销率）：取区间最后一天、跨店平均
+// 直接用 calcV 把「所有可见门店的全部行」整体算一遍，它内部已按 kind 实现上述口径
+function totalVal(def,visibleStores,byStore,dates){
+  const all=visibleStores.flatMap(st=>byStore[st]||[]);
+  return calcV(all,def,dates);
+}
+function totalMom(def,visibleStores,byStore,p,mds){
+  const all=visibleStores.flatMap(st=>byStore[st]||[]);
+  const c=calcV(all,def,mds[p].cur),pv=calcV(all,def,mds[p].prev);
+  if(c==null||pv==null||pv===0)return null;
+  return isRateDef(def)?(c-pv):(c/pv-1);
+}
+// 三态循环：无 → 降序 → 升序 → 取消（恢复按问题分排序）；byMom=true 时按环比涨跌排
+function sortBy(metric,byMom){
+  if(sortState.metric!==metric||!!sortState.byMom!==!!byMom)sortState={metric,dir:'desc',byMom:!!byMom};
+  else if(sortState.dir==='desc')sortState.dir='asc';
+  else sortState={metric:'',dir:'desc',byMom:false};
+  renderBoard();
+}
+function clearSort(){sortState={metric:'',dir:'desc',byMom:false};renderBoard();toast('已取消排序')}
+function setColFilter(metric,mode){
+  if(mode==='sortdown'){sortState={metric,dir:'asc',byMom:true};delete colFilter[metric];renderBoard();return}  // 环比跌最多在前
+  if(mode==='sortup'){sortState={metric,dir:'desc',byMom:true};delete colFilter[metric];renderBoard();return}  // 环比涨最多在前
+  if(!mode||mode==='all')delete colFilter[metric]; else colFilter[metric]=mode;
+  renderBoard();
+}
+function applyColFilter(st,defs,byStore,dates,period,mds){
+  for(const [metric,mode] of Object.entries(colFilter)){
+    const d=defs.find(x=>x.n===metric);if(!d)continue;
+    const v=cellVal(byStore,st,d,dates);
+    if(v==null)continue;
+    if(mode==='bad'){const m=momVal(byStore,st,d,period,mds);if(m==null||m>=0)return false}
+    else if(mode==='good'){const m=momVal(byStore,st,d,period,mds);if(m==null||m<=0)return false}
+    else if(mode==='zero'){if(v!==0)return false}
+    else if(mode==='high'){if(!(v>=0))return false}
+  }
+  return true;
+}
+function renderBoard(){
+  const el=$('boardContent');if(!el)return;
+  const sb=$('clearSortBtn');if(sb)sb.classList.toggle('hidden',!sortState.metric);
+  const rows=rawData.filter(r=>r.platform===curPlat);
+  if(!rows.length){el.className='empty';el.innerHTML='<div style="padding:30px">还没有'+curPlat+'数据源<br><br>点上方「上传'+curPlat+'原始数据」，选平台后台导出的 Excel/CSV</div>';return}
+  const period=$('fPeriod')?$('fPeriod').value:'日';
+  const cityF=($('fCityType')?$('fCityType').value:'');
+  const defs=METRIC_DEFS[curPlat];
+  const curDates=selectedDates();          // 本期：选定区间内实际有数据的日期
+  const mds={日:periodRange('日'),周:periodRange('周'),月:periodRange('月')};
+  const dateLabel=curDates.length?(curDates[0]+(curDates.length>1?' ~ '+curDates[curDates.length-1]:'')):'无数据';
+  let stores=allStoresRaw().filter(st=>(!selStores.size||selStores.has(st))&&(!cityF||storeCity(st)===cityF));
+  const byStore={};for(const st of allStoresRaw())byStore[st]=[];
+  for(const r of rows)if(byStore[r.store_name])byStore[r.store_name].push(r);
+  // 列筛选
+  stores=stores.filter(st=>applyColFilter(st,defs,byStore,curDates,period,mds));
+  // 三大板块
+  const groups=SUPER_GROUPS[curPlat]||[];
+  let html=`<div style="font-size:12px;color:var(--muted);margin-bottom:8px">${curPlat} · 本期 <b style="color:var(--purple)">${dateLabel}</b>（${curDates.length}天） · ${groups.length} 板块 · ${stores.length} 店　环比：<b style="color:var(--purple)">${period}</b>（对比前移1${period==='日'?'天':period==='周'?'周':'月'}同天数）　<span style="color:#dc2626">红=需调优</span> <span style="color:#16a34a">绿=改善</span> <span style="color:#f59e0b">★=重点</span></div>`;
+  for(const grp of groups){
+    const gdefs=defs.filter(d=>grp.mods.includes(d.m));
+    if(!gdefs.length)continue;
+    // 问题分
+    const issue={};for(const st of stores){let n=0;for(const d of gdefs){const m=momVal(byStore,st,d,period,mds);const cl=momClass(d,m);if(cl==='bad2')n+=2;else if(cl==='bad1')n+=1}issue[st]=n}
+    let sorted=[...stores].sort((a,b)=>issue[b]-issue[a]);
+    // 按指标排序（byMom=true 时按环比涨跌幅度排，跌最多/涨最多在前）
+    if(sortState.metric){
+      const sd=gdefs.find(x=>x.n===sortState.metric);
+      if(sd)sorted.sort((a,b)=>{
+        const va=sortState.byMom?momVal(byStore,a,sd,period,mds):cellVal(byStore,a,sd,curDates);
+        const vb=sortState.byMom?momVal(byStore,b,sd,period,mds):cellVal(byStore,b,sd,curDates);
+        const x=(va==null?-1e9:va),y=(vb==null?-1e9:vb);
+        return sortState.dir==='desc'?y-x:x-y
+      });
+    }
+    const topIssues=sorted.slice(0,3).filter(st=>issue[st]>0);
+    html+=`<div class="mod-block"><div class="mod-title">${esc(grp.name)}<span class="mod-count">${gdefs.length} 指标 · ${stores.length} 店</span></div>`;
+    if(topIssues.length)html+=`<div class="attr-box" style="background:#fef2f2;border-color:#fecaca"><span class="attr-h" style="color:#b91c1c">需调优：</span>${topIssues.map(st=>esc(st.replace('芋圆壹号',''))+'（'+issue[st]+'项下滑）').join('　｜　')}</div>`;
+    html+='<div class="tbl-wrap"><table class="mod-table"><thead><tr><th class="store-col">门店</th>';
+    for(const d of gdefs){
+      const star=COLOR_KEYS[curPlat].includes(d.n)?'<span class="star">★</span>':'';
+      const isSorted=sortState.metric===d.n;
+      const arrow=isSorted?(sortState.dir==='desc'?'<span class="sort-arrow">↓</span>':'<span class="sort-arrow">↑</span>'):'<span class="sort-arrow" style="color:#cbd5e1">↕</span>';
+      // 下拉当前值：筛选优先，其次按环比排序状态
+      const cur=colFilter[d.n]||(sortState.metric===d.n&&sortState.byMom?(sortState.dir==='asc'?'sortdown':'sortup'):'all');
+      const opt=(v,label,sel)=>`<option value="${v}" ${cur===sel?'selected':''}>${label}</option>`;
+      html+=`<th class="${isSorted?'col-sorted':''}"><div class="th-inner"><span class="th-name ${isSorted?'sort-active':''}" onclick="sortBy('${esc(d.n)}')" title="点击切换：降序 → 升序 → 取消排序">${star}${esc(d.n)}${arrow}</span><select class="col-filter" title="筛选/按环比排序" onchange="setColFilter('${esc(d.n)}',this.value)">${opt('all','全部','all')}<option disabled>── 筛选 ──</option>${opt('bad','环比降','bad')}${opt('good','环比升','good')}${opt('zero','值为0','zero')}<option disabled>── 按环比排序 ──</option>${opt('sortdown','↓ 跌最多在前','sortdown')}${opt('sortup','↑ 涨最多在前','sortup')}</select></div><span class="th-sub">值/${period}环比</span></th>`;
+    }
+    html+='</tr></thead><tbody>';
+    // 合计行（置顶）：数求和 / 率=分子和÷分母和 / 存量评分=跨店平均
+    html+=`<tr class="total-row"><td class="store-col">合计（${stores.length}店）</td>`;
+    for(const d of gdefs){
+      const v=totalVal(d,stores,byStore,curDates);
+      const m=totalMom(d,stores,byStore,period,mds);
+      const ms=m==null?'<span class="muted">-</span>':`<span class="${momClass(d,m)}">${m>0?'+':''}${(m*100).toFixed(1)}${isRateDef(d)?'pp':'%'}</span>`;
+      html+=`<td title="${esc(d.n)}合计：${fmtMetric(d,v)}">${fmtMetric(d,v)}<br>${ms}</td>`;
+    }
+    html+='</tr>';
+    const valsByDef={};for(const d of gdefs)valsByDef[d.n]=stores.map(st=>cellVal(byStore,st,d,curDates));
+    for(const st of sorted){
+      html+=`<tr><td class="store-col">${esc(st.replace('芋圆壹号',''))}${issue[st]>=2?' <span style="color:#dc2626">⚠</span>':''}</td>`;
+      for(const d of gdefs){
+        const v=cellVal(byStore,st,d,curDates);
+        const m=momVal(byStore,st,d,period,mds);
+        const cl=momClass(d,m);
+        const ms=m==null?'<span class="muted">-</span>':`<span class="${cl}">${m>0?'+':''}${(m*100).toFixed(1)}${isRateDef(d)?'pp':'%'}</span>`;
+        const csc=csClass(d,v,valsByDef[d.n]);
+        html+=`<td class="${csc}" title="${esc(d.n)}：${fmtMetric(d,v)}">${fmtMetric(d,v)}<br>${ms}</td>`;
+      }
+      html+='</tr>';
+    }
+    html+='</tbody></table></div></div>';
+  }
+  // ===== 优先诊断清单：跨全部板块按问题分排序，列出最该诊断的商家 =====
+  html+=renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds);
+  el.className='';el.innerHTML=html;
+}
+// 诊断清单「其他下滑指标」分组：1流量漏斗 2店铺分/评价/商品 3补贴率；排除佣金/技术服务费
+function diagGroup(name){
+  const n=String(name||'');
+  // 排除：平台佣金/抽佣/技术服务费/履约费
+  if(/抽佣|佣金|技术服务费|履约技术服务|平台服务费/.test(n))return -1;
+  // 组1 流量漏斗：曝光/进店/转化/复购/新老客
+  if(/曝光|进店|入店|下单|转化率|复购|新客|老客/.test(n))return 1;
+  // 组3 补贴（补贴率 + 补贴金额）
+  if(/补贴率|支出率|补贴|活动补贴|代金券|配送费/.test(n))return 3;
+  // 组2 店铺分/体验/评价/商品/满意度/出餐/回复/食品安全
+  if(/店铺分|店铺评分|体验分|质量分|满意度|得分|评价|商品|动销|优质|食品安全|回复率|出餐|营业时长|超时|投诉|差评|好评|中评/.test(n))return 2;
+  return 4; // 其他未分类（放最后）
+}
+// 优先诊断清单排序：mom=环比跌幅 / abs=绝对值跌幅 / breadth=问题面广度
+let priSort={mode:'mom',dir:'desc'};
+let priFilter={level:'all',status:'all',minDrop:0};  // 优先级/诊断状态/最小跌幅筛选
+let diagStatus={};  // 诊断状态：{平台|门店: {s:状态, t:更新时间}}，云端为准，localStorage 离线兜底
+try{diagStatus=JSON.parse(localStorage.getItem('wy_diag_status')||'{}')}catch(e){}
+function saveDiagStatusLocal(){try{localStorage.setItem('wy_diag_status',JSON.stringify(diagStatus))}catch(e){}}
+function getDiagStatus(plat,store){const k=plat+'|'+store;return diagStatus[k]||{s:'待诊断',t:''}}
+// 从云端拉取诊断状态（表未建时静默降级为本地）
+async function loadDiagStatus(){
+  if(!sb||!me)return;
+  try{
+    const rows=await api('wy_diag_status?select=platform,store_name,status,actor,updated_at&limit=1000');
+    let changed=false;
+    rows.forEach(r=>{
+      const k=r.platform+'|'+r.store_name, t=new Date(r.updated_at).toLocaleString('zh-CN');
+      // 云端较新才覆盖（避免本地刚改的被旧数据盖掉）
+      if(!diagStatus[k]||diagStatus[k].t!==t){diagStatus[k]={s:r.status,t,actor:r.actor||''};changed=true}
+    });
+    if(changed){saveDiagStatusLocal();renderBoard()}
+  }catch(e){/* 表未建或无权限：继续用本地缓存 */}
+}
+async function setDiagStatus(plat,store,s){
+  const k=plat+'|'+store, now=new Date().toLocaleString('zh-CN');
+  diagStatus[k]={s,t:now,actor:me.name};saveDiagStatusLocal();renderBoard();
+  toast('已标记为「'+s+'」，正在同步…');
+  try{
+    const ex=await api('wy_diag_status?platform=eq.'+encodeURIComponent(plat)+'&store_name=eq.'+encodeURIComponent(store)+'&select=id');
+    const body={platform:plat,store_name:store,status:s,actor:me.name,updated_at:new Date().toISOString()};
+    if(ex.length)await api('wy_diag_status?id=eq.'+ex[0].id,{method:'PATCH',body:JSON.stringify(body)});
+    else await api('wy_diag_status',{method:'POST',body:JSON.stringify(body)});
+    toast('已同步「'+s+'」给团队');
+  }catch(e){toast('已本地标记「'+s+'」（云端未同步：需先跑「诊断状态同步补丁.sql」）')}
+}
+const DIAG_STATES=['待诊断','已诊断','跟进中','已恢复'];
+// 导出当前清单为 CSV
+function exportPriorityDiag(){
+  const sec=[...document.querySelectorAll('#boardContent .diag-sec')].find(x=>x.textContent.includes('优先诊断清单'));
+  if(!sec){toast('暂无清单可导出');return}
+  const rows=[...sec.querySelectorAll('tbody tr')];
+  if(!rows.length){toast('暂无清单可导出');return}
+  const head=['优先级','环比榜/影响榜','平台','门店','有效订单','营收','其他下滑指标','诊断状态'];
+  const escCsv=v=>'"'+String(v==null?'':v).replace(/"/g,'""').replace(/<br>/g,' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim()+'"';
+  const lines=[head.map(escCsv).join(',')];
+  rows.forEach(r=>{
+    const t=[...r.querySelectorAll('td')].map(td=>td.textContent.replace(/\s+/g,' ').trim());
+    lines.push(t.map(escCsv).join(','));
+  });
+  const blob=new Blob(['\uFEFF'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='优先诊断清单_'+curPlat+'_'+today()+'.csv';a.click();URL.revokeObjectURL(a.href);
+  toast('清单已导出');
+}
+function setPriSort(mode){
+  if(priSort.mode===mode)priSort.dir=priSort.dir==='desc'?'asc':'desc';
+  else priSort={mode,dir:'desc'};
+  renderBoard();
+}
+function setPriFilter(k,v){priFilter[k]=v;renderBoard()}
+
+// 诊断清单完整数据（供导出复用当前筛选结果）// 优先诊断清单（结合当前筛选的日期/周期/平台/门店/列筛选）
+function renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds){
+  if(!stores.length||!curDates.length)return '';
+  const revName=curPlat==='美团'?'订单收入':'营业额';
+  const revDef=defs.find(d=>d.n===revName), ordDef=defs.find(d=>d.n==='有效订单');
+  // 核心指标：有效订单、营收的环比跌幅——优先看这两个下滑大的
+  const core={};const coreVals={};
+  for(const st of stores){
+    const rm=revDef?momVal(byStore,st,revDef,period,mds):null;
+    const om=ordDef?momVal(byStore,st,ordDef,period,mds):null;
+    const revCur=revDef?cellVal(byStore,st,revDef,mds[period].cur):null, revPrev=revDef?cellVal(byStore,st,revDef,mds[period].prev):null;
+    const ordCur=ordDef?cellVal(byStore,st,ordDef,mds[period].cur):null, ordPrev=ordDef?cellVal(byStore,st,ordDef,mds[period].prev):null;
+    coreVals[st]={rev:rm,ord:om,revVal:revCur,ordVal:ordCur,revPrev,ordPrev,revDiff:revCur!=null&&revPrev!=null?revCur-revPrev:null,ordDiff:ordCur!=null&&ordPrev!=null?ordCur-ordPrev:null};
+    // 核心跌幅分（环比）
+    let s=0;
+    [rm,om].forEach(m=>{if(m!=null&&m<0){const pct=-m*100;s+=pct>=30?4:(pct>=15?2:1)}});
+    core[st]=s;
+  }
+  // 绝对值跌幅：用「上期值 - 本期值」，按全体门店上期均值归一，避免营收金额与订单数单位不可比
+  const avgPrev={rev:0,ord:0};let cnt=0;
+  stores.forEach(st=>{if(coreVals[st].revPrev!=null){avgPrev.rev+=coreVals[st].revPrev;avgPrev.ord+=coreVals[st].ordPrev||0;cnt++}});
+  if(cnt){avgPrev.rev/=cnt;avgPrev.ord/=cnt}
+  const absScore={};
+  stores.forEach(st=>{
+    const cv=coreVals[st];let a=0;
+    // 掉了多少（正数=下降），按均值折算成"相当于几家店"的跌幅
+    if(cv.revDiff!=null&&cv.revDiff<0&&avgPrev.rev>0)a+=Math.min(10,(-cv.revDiff/avgPrev.rev)*3);
+    if(cv.ordDiff!=null&&cv.ordDiff<0&&avgPrev.ord>0)a+=Math.min(10,(-cv.ordDiff/avgPrev.ord)*3);
+    absScore[st]=a;
+  });
+  // 其余指标问题分（次要拆解）——排除佣金/技术服务费
+  const allDefs=defs.filter(d=>groups.some(g=>g.mods.includes(d.m))&&d.n!==revName&&d.n!=='有效订单'&&diagGroup(d.n)!==-1);
+  const score={};const detail={};
+  for(const st of stores){score[st]=0;detail[st]=[]}
+  for(const d of allDefs){
+    for(const st of stores){
+      const m=momVal(byStore,st,d,period,mds),cl=momClass(d,m);
+      if(cl==='bad2'){score[st]+=2;detail[st].push({d,m,cl,v:cellVal(byStore,st,d,curDates)})}
+      else if(cl==='bad1'){score[st]+=1;detail[st].push({d,m,cl,v:cellVal(byStore,st,d,curDates)})}
+    }
+  }
+  // 排序：按用户选的模式（环比跌幅/绝对值跌幅/问题面），升降序可切
+  const sortKey=x=>priSort.mode==='abs'?(absScore[x.st]||0):(priSort.mode==='breadth'?(x.score+x.core*0.5):x.core);
+  const tieKey=x=>priSort.mode==='abs'?x.core:(x.score||0);
+  const dir=priSort.dir==='desc'?-1:1;
+  const ranked=stores.map(st=>({st,core:core[st],abs:absScore[st]||0,score:score[st],bad2:detail[st].filter(x=>x.cl==='bad2').length,detail:detail[st],cv:coreVals[st]}))
+    .filter(x=>x.core>0||x.score>0||(x.abs>0))
+    .sort((a,b)=>dir*(sortKey(a)-sortKey(b))||dir*(tieKey(a)-tieKey(b))||(b.bad2-a.bad2));
+  // 双维度排名：环比榜 / 影响榜（绝对值）
+  const byMom=[...ranked].sort((a,b)=>(b.core-a.core)||(b.score-a.score));
+  const byAbs=[...ranked].sort((a,b)=>(b.abs-a.abs)||(b.core-a.core));
+  const momRank={},absRank={};
+  byMom.forEach((x,i)=>momRank[x.st]=i+1);byAbs.forEach((x,i)=>absRank[x.st]=i+1);
+  // 筛选：优先级 / 诊断状态 / 最小跌幅
+  const lvlOf=x=>x.bad2>=2?'高':(x.core>=2||x.score>=3?'中':'低');
+  const view=ranked.filter(x=>{
+    if(priFilter.level!=='all'&&lvlOf(x)!==priFilter.level)return false;
+    if(priFilter.status!=='all'&&getDiagStatus(curPlat,x.st).s!==priFilter.status)return false;
+    if(priFilter.minDrop>0){const drops=[Math.abs(x.cv.rev||0),Math.abs(x.cv.ord||0)].map(v=>v*100);if(Math.max(...drops,0)<priFilter.minDrop)return false}
+    return true;
+  });
+  const modeLabel={mom:'环比跌幅',abs:'绝对值跌幅',breadth:'问题面广度'};
+  const sortBtns=[['mom','环比跌幅'],['abs','绝对值跌幅'],['breadth','问题面']].map(([k,l])=>`<button class="astat-tab ${priSort.mode===k?'on':''}" onclick="setPriSort('${k}')" style="padding:3px 9px;font-size:11px">${l}${priSort.mode===k?(priSort.dir==='desc'?'↓':'↑'):''}</button>`).join('');
+  const lvlBtns=[['all','全部'],['高','高'],['中','中'],['低','低']].map(([k,l])=>`<button class="astat-tab ${priFilter.level===k?'on':''}" onclick="setPriFilter('level','${k}')" style="padding:3px 8px;font-size:11px">${l}</button>`).join('');
+  const statusOpts=['all',...DIAG_STATES].map(k=>`<option value="${k}" ${priFilter.status===k?'selected':''}>${k==='all'?'全部状态':k}</option>`).join('');
+  const dropOpts=[[0,'不限跌幅'],[15,'跌超15%'],[30,'跌超30%'],[50,'跌超50%']].map(([v,l])=>`<option value="${v}" ${priFilter.minDrop===v?'selected':''}>${l}</option>`).join('');
+  let h=`<div class="diag-sec" style="margin-top:16px;background:#fff7ed;border-color:#fed7aa">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px"><h3 style="color:#c2410c;border-left-color:#f97316;margin:0">⑥ 优先诊断清单 <span class="mod-count">共 ${view.length}/${ranked.length} 店</span></h3><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="muted" style="font-size:11px">排序：</span>${sortBtns}<button class="btn" style="padding:3px 8px;font-size:11px" onclick="exportPriorityDiag()">导出清单</button></div></div>
+    <div class="board-filters" style="margin:8px 0;background:#fff7ed;border:0;padding:0"><div class="fgroup"><label>优先级</label><div style="display:flex;gap:3px">${lvlBtns}</div></div><div class="fgroup"><label>诊断状态</label><select onchange="setPriFilter('status',this.value)" style="padding:3px 6px;font-size:11px">${statusOpts}</select></div><div class="fgroup"><label>跌幅门槛</label><select onchange="setPriFilter('minDrop',+this.value)" style="padding:3px 6px;font-size:11px">${dropOpts}</select></div></div>`;
+  if(!view.length)return h+'<div class="diag-note">当前筛选条件下没有符合条件的商家，试试放宽筛选。</div></div>';
+  h+=`<div class="diag-note" style="margin-bottom:10px">当前按<b>${modeLabel[priSort.mode]}</b>${priSort.dir==='desc'?'从高到低':'从低到高'}排列。核心看<b>有效订单 + 营收收入</b>，排名列同时给「环比榜/影响榜」。点「去诊断」带入当前日期与周期。</div>`;
+  h+='<div class="tbl-wrap"><table class="mod-table"><thead><tr><th>优先级</th><th>环比榜/影响榜</th><th>平台</th><th class="store-col">门店</th><th>有效订单</th><th>'+esc(revName)+'</th><th>其他下滑指标（流量漏斗 → 店铺评价商品 → 补贴率）</th><th>诊断状态</th><th>操作</th></tr></thead><tbody>';
+  const grpName={1:'流量',2:'店铺/评价/商品',3:'补贴率',4:'其他'};
+  view.forEach((x,i)=>{
+    // 按分组排序：组1→2→3→4，组内按严重度
+    const xs=x.detail.sort((a,b)=>diagGroup(a.d.n)-diagGroup(b.d.n)||(b.cl==='bad2')-(a.cl==='bad2')||a.m-b.m);
+    // 分组展示，每组最多3项
+    const grpParts=[1,2,3,4].map(g=>{
+      const items=xs.filter(z=>diagGroup(z.d.n)===g);
+      if(!items.length)return '';
+      const txt=items.slice(0,3).map(z=>`${esc(z.d.n)} <span class="${z.m>0?'up':'down'}">${z.m>0?'+':''}${(z.m*100).toFixed(1)}${isRateDef(z.d)?'pp':'%'}</span>`).join('、');
+      return `<div style="margin-bottom:2px"><b style="color:#7c3aed;font-size:10px">${grpName[g]}：</b>${txt}${items.length>3?' <span class="muted">等'+items.length+'项</span>':''}</div>`;
+    }).filter(Boolean).join('');
+    const pri=x.bad2>=2?'<span class="badge red">高</span>':(x.core>=2||x.score>=3?'<span class="badge amber">中</span>':'<span class="badge gray">低</span>');
+    const st=getDiagStatus(curPlat,x.st).s;
+    const stClass={'待诊断':'gray','已诊断':'blue','跟进中':'amber','已恢复':'green'}[st]||'gray';
+    const stSel=`<select onchange="setDiagStatus('${esc(curPlat)}','${esc(x.st).replace(/'/g,"\\'")}',this.value)" style="padding:2px 4px;font-size:11px;border:1px solid var(--line);border-radius:4px"><option value="">选状态</option>${DIAG_STATES.map(s=>`<option ${s===st?'selected':''}>${s}</option>`).join('')}</select>`;
+    const rankCell=`<span style="color:#7c3aed">#${momRank[x.st]}</span> / <span style="color:#0891b2">#${absRank[x.st]}</span>`;
+    const oc=x.cv.ord, rc=x.cv.rev, ov=x.cv.ordVal, rv=x.cv.revVal, od=x.cv.ordDiff, rd=x.cv.revDiff;
+    // 核心单元格：本期值 + 环比% + 绝对值变化
+    const diffFmt=(d,isInt)=>d==null?'':` <span class="${d>0?'up':'down'}" style="font-size:10px">(${d>0?'+':''}${isInt?Math.round(d):d.toFixed(0)})</span>`;
+    const coreCell=(val,mom,diff,isInt)=>`${val==null?'-':(isInt?Math.round(val).toLocaleString('zh-CN'):val.toFixed(val>=1000?0:1))}<br><span class="${mom==null?'muted':(mom>0?'up':'down')}" style="font-size:11px">${mom==null?'-':(mom>0?'+':'')+(mom*100).toFixed(1)+'%'}</span>${diffFmt(diff,isInt)}`;
+    h+=`<tr><td>${i+1} ${pri}</td><td>${rankCell}</td><td><span class="badge ${curPlat==='美团'?'amber':'blue'}">${esc(curPlat)}</span></td><td class="store-col">${esc(x.st.replace('芋圆壹号',''))}</td><td>${coreCell(ov,oc,od,true)}</td><td>${coreCell(rv,rc,rd,false)}</td><td style="white-space:normal;max-width:500px;font-size:11px">${grpParts||'<span class="muted">无</span>'}</td><td>${stSel}</td><td><button class="btn" style="padding:3px 8px" onclick="goDiag('${esc(x.st).replace(/'/g,"\\'")}')">去诊断</button></td></tr>`;
+  });
+  h+='</tbody></table></div></div>';
+  return h;
+}
+// 从看板跳到该店单店诊断，带入当前平台/日期区间/对比周期
+function goDiag(store){
+  const plat=curPlat, cfg=diagCfg(plat);
+  // 先初始化诊断页（填门店下拉、日期范围），再设值——否则下拉未填充时设 value 无效
+  initDiag(plat);
+  const sel=$(cfg.store);if(sel)sel.value=store;
+  // 日期区间：沿用看板当前区间
+  const lo=$('fBoardStart').value,hi=$('fBoardEnd').value;
+  if($(cfg.start))$(cfg.start).value=lo;
+  if($(cfg.end))$(cfg.end).value=hi;
+  // 对比周期
+  const p=$('fPeriod').value;if($(cfg.period))$(cfg.period).value=p;
+  // 切到诊断 TAB
+  const tab=[...document.querySelectorAll('header nav button')].find(b=>b.dataset.view===(plat==='美团'?'diagMt':'diagSg'));
+  if(tab)tab.click();
+  renderDiag(plat);
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+// ===== 单店诊断（美团/闪购各一个TAB，共用逻辑；内版全披露 / 外版只给水位数） =====
+let diagMode={美团:'inner',闪购:'inner'};  // inner=内部版 out=对外截图版
+let diagStoreList={美团:[],闪购:[]};  // 各平台完整门店列表（供搜索过滤）
+function diagCfg(plat){return plat==='美团'
+  ?{store:'diagMtStore',search:'diagMtSearch',start:'diagMtStart',end:'diagMtEnd',period:'diagMtPeriod',content:'diagMtContent',modeBtn:'diagMtMode'}
+  :{store:'diagSgStore',search:'diagSgSearch',start:'diagSgStart',end:'diagSgEnd',period:'diagSgPeriod',content:'diagSgContent',modeBtn:'diagSgMode'}}
+function onDiagStoreChange(plat){renderDiag(plat)}
+function filterDiagStore(plat){
+  const c=diagCfg(plat),kw=($(c.search).value||'').trim(),sel=$(c.store);
+  const cur=sel.value;
+  const list=diagStoreList[plat].filter(n=>!kw||normStore(n).includes(normStore(kw))||n.includes(kw));
+  sel.innerHTML=list.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  if(cur&&list.includes(cur))sel.value=cur;
+}
+// 诊断页自己的日期区间（独立于看板）
+function diagDates(plat){
+  const c=diagCfg(plat);
+  const all=[...new Set(rawData.filter(r=>r.platform===plat).map(r=>r.data_date))].sort().reverse(); // 倒序，[0]=最新
+  const lo=$(c.start).value,hi=$(c.end).value;
+  return all.filter(d=>(!lo||d>=lo)&&(!hi||d<=hi)).sort();
+}
+function onDiagRangeChange(plat){
+  const c=diagCfg(plat),lo=$(c.start).value,hi=$(c.end).value;
+  if(lo&&hi&&lo>hi)toast('起始日期不能晚于结束日期');
+  renderDiag(plat);
+}
+function setDiagPreset(plat,p){
+  const c=diagCfg(plat);
+  const all=[...new Set(rawData.filter(r=>r.platform===plat).map(r=>r.data_date))].sort().reverse();
+  if(!all.length){toast('还没有'+plat+'数据');return}
+  const latest=parseD(all[0]);let lo,hi=all[0];
+  if(p==='latest')lo=hi=all[0];
+  else if(p==='lastweek'){  // 上周：当前区间整体前移7天，保持天数一致
+    const s=$(c.start).value,e=$(c.end).value;
+    if(s&&e){const ds=parseD(s),de=parseD(e);ds.setDate(ds.getDate()-7);de.setDate(de.getDate()-7);lo=dstr(ds);hi=dstr(de)}
+    else{const ws=weekStart(latest);ws.setDate(ws.getDate()-7);lo=dstr(ws);const we=new Date(ws);we.setDate(ws.getDate()+6);hi=dstr(we)}
+  }
+  else if(p==='week'){const dow=(latest.getDay()+6)%7;const mon=new Date(latest);mon.setDate(mon.getDate()-dow);lo=dstr(mon)}
+  else if(p==='month')lo=dstr(new Date(latest.getFullYear(),latest.getMonth(),1));
+  else lo=all[all.length-1];
+  $(c.start).value=lo;$(c.end).value=hi;
+  renderDiag(plat);
+}
+function initDiag(plat){
+  const c=diagCfg(plat);const s=$(c.store),bs=$(c.start),be=$(c.end);if(!s||!bs||!be)return;
+  const list=[...new Set(rawData.filter(r=>r.platform===plat).map(r=>r.store_name))].sort();
+  diagStoreList[plat]=list;
+  const cur=s.value;
+  const kw=($(c.search).value||'').trim();
+  const shown=kw?list.filter(n=>normStore(n).includes(normStore(kw))||n.includes(kw)):list;
+  s.innerHTML=shown.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  if(cur&&shown.includes(cur))s.value=cur;
+  const dates=[...new Set(rawData.filter(r=>r.platform===plat).map(r=>r.data_date))].sort();
+  bs.min=be.min=dates[0]||'';bs.max=be.max=dates[dates.length-1]||'';
+  if(dates.length){
+    if(!bs.value||!dates.includes(bs.value))bs.value=dates[dates.length-1]; // 默认最新日
+    if(!be.value||!dates.includes(be.value))be.value=dates[dates.length-1];
+  }
+  updateDiagModeBtn(plat);
+}
+function toggleDiagMode(plat){diagMode[plat]=diagMode[plat]==='inner'?'out':'inner';updateDiagModeBtn(plat);renderDiag(plat)}
+function updateDiagModeBtn(plat){const b=$(diagCfg(plat).modeBtn);if(b)b.textContent=diagMode[plat]==='inner'?'切换：对外截图版':'切换：内部版'}
+// 单店在某指标上的本期值、环比、以及全店水位（优于百分之多少的门店）
+function diagMetric(plat,store,def,curDates,period){
+  const rows=rawData.filter(r=>r.platform===plat);
+  const mine=rows.filter(r=>r.store_name===store);
+  const prevDates=curDates.map(d=>shiftDate(d,period));  // 本期每个日期往前平移一周期，天数对齐
+  const v=calcV(mine,def,curDates),pv=calcV(mine,def,prevDates);
+  let mom=null;if(v!=null&&pv!=null&&pv!==0)mom=isRateDef(def)?(v-pv):(v/pv-1);
+  // 水位：其他门店本期值，算本店优于多少比例（越大越好）
+  const allStores=[...new Set(rows.map(r=>r.store_name))].filter(s=>s!==store);
+  const others=allStores.map(s=>calcV(rows.filter(r=>r.store_name===s),def,curDates)).filter(x=>x!=null);
+  let pct=null;
+  if(v!=null&&others.length){pct=Math.round(others.filter(x=>x<=v).length/others.length*100)}
+  return{v,mom,pct,others};
+}
+// 水位档位文字（对外版只用这个，不出现具体别店数值）
+function waterLabel(pct){if(pct==null)return '暂无对比';if(pct>=90)return '优于约'+pct+'%门店（领先）';if(pct>=70)return '优于约'+pct+'%门店（较好）';if(pct>=40)return '优于约'+pct+'%门店（中等）';if(pct>=20)return '优于约'+pct+'%门店（偏弱）';return '优于约'+pct+'%门店（需重点调优）'}
+
+// ===== 深度诊断引擎：把指标串成业务链，逐环归因 + 给可执行动作 =====
+// 核心逻辑：营收=订单量×客单价；订单量=曝光×进店率×下单率；再看新老客/补贴效率/体验分
+function buildDeepDiagnosis(plat,store,curDates,period,defs){
+  // store 参数用于水位计算，这里直接用 diagMetric 完整版
+  const M=(name)=>{const def=defs.find(d=>d.n===name);if(!def)return{v:null,mom:null,pct:null,n:name};return Object.assign({n:name},diagMetric(plat,store,def,curDates,period))};
+  const isMt=plat==='美团';
+  const rev=M(isMt?'订单收入':'营业额');
+  const ord=M('有效订单');
+  const aov=M(isMt?'实付单均价':'单均实付');
+  const exp=M('曝光人数');
+  const ent=M(isMt?'入店人数':'进店人数');
+  const entR=M(isMt?'入店转化率':'进店转化率');
+  const ordR=M('下单转化率');
+  const newR=M('新客占比');
+  const rep=M(isMt?'复购率':'近30日复购率');
+  const subR=M(isMt?'商家活动支出率':'商户总补贴率');
+  const score=M(isMt?'店铺分':'店铺评分');
+  // 扩充因子
+  const cancel=M(isMt?'取消订单':'无效订单');
+  const blameCancel=M(isMt?'商责取消订单':'商责退单数');
+  const negRate=M(isMt?'食品安全负反馈率':'近60日差评率');
+  const replyRate=M('消息回复率');
+  const quality=M(isMt?'优质商品率':'动销率');
+  const platSub=M(isMt?'平台活动补贴率':'活动补贴率');
+  const agentSub=M('代理商补贴率');
+  const pctFmt=x=>x==null?'-':(x*100).toFixed(1)+'%';
+  const momFmt=x=>x==null?'-':(x>0?'+':'')+(x*100).toFixed(1)+'%';
+  const blocks=[];
+  // ① 量价拆解：营收涨跌到底是量还是价驱动
+  if(rev.v!=null&&ord.v!=null&&aov.v!=null&&ord.mom!=null&&aov.mom!=null){
+    const q=ord.mom,p=aov.mom;
+    let cause,level,actions;
+    if(q<0&&p<0){level='bad';cause=`订单量 ${momFmt(q)}、客单价 ${momFmt(p)} 双双下滑，营收下跌是量价齐跌所致，属于最需要干预的情况。`;
+      actions=['先止损：保住 TOP3 爆款的价格和曝光，不要同时降曝光和涨价。','订单端恢复：用一款 20 元内引流款撑单量（美团饱满减/闪购超抢手），目标先把订单量拉回上期水平。','客单端用套餐往上带，不要靠直接提价——提价会进一步压订单。'];}
+    else if(q<0&&p>=0){level='warn';cause=`订单量 ${momFmt(q)} 下滑、客单价 ${momFmt(p)} 上升——营收压力主要来自订单流失，可能是提价或砍掉低价引流款导致。`;
+      actions=['保留至少一款低价引流款（20 元内）撑住单量和排名，高价品靠套餐带。','检查最近是否调价/下架爆款：若是，先恢复爆款价格 3 天看订单是否回升。','用定向券召回老客，先把订单量补回来。'];}
+    else if(q>=0&&p<0){level='warn';cause=`订单量 ${momFmt(q)} 增长但客单价 ${momFmt(p)} 下滑——靠低价活动拉量，利润被压缩，属于"增收不增利"。`;
+      actions=['满减梯度整体上移一档（如满25减4→满30减5），减少低效补贴。','推套餐组合（招牌+小食+饮品）把客单拉回，目标客单 ≥ '+aov.v.toFixed(1)+' 元。','核算补贴后毛利：若补贴率>'+(subR.v!=null?(subR.v*100).toFixed(1):'15')+'%，优先砍掉全场满减改单品直降。'];}
+    else{level='good';cause=`订单量 ${momFmt(q)}、客单价 ${momFmt(p)} 同步增长，营收健康。`;
+      actions=['保持当前活动结构，重点转向复购和体验分，巩固排名。'];}
+    blocks.push({t:'营收量价拆解',level,evidence:`营收 ${rev.v.toFixed(0)}（${momFmt(rev.mom)}）＝ 订单 ${ord.v} 单（${momFmt(ord.mom)}）× 客单价 ${aov.v.toFixed(2)}（${momFmt(aov.mom)}）`,cause,actions});
+  }
+  // ② 漏斗逐环归因：订单量下跌到底卡在哪一环
+  if(exp.v!=null&&ent.v!=null&&ord.v!=null){
+    const chain=[{k:'曝光',m:exp.mom},{k:'进店率',m:entR.mom},{k:'下单率',m:ordR.mom}];
+    const weak=chain.filter(x=>x.m!=null&&x.m<0).sort((a,b)=>a.m-b.m);
+    if(weak.length){
+      const top=weak[0];let cause,actions,level='warn';
+      if(top.k==='曝光'){
+        level='bad';cause=`曝光 ${momFmt(exp.mom)} 是订单下滑的首要原因——流量端出了问题，不是店内转化。`;
+        actions=['查自然排名：店铺分是否≥4.5、是否掉出品类前 3 页；评分低先修体验分。','美团开点金推广 / 闪购开超抢手，先日预算 50~100 元测 3 天看 ROI。','确认是否淡季或竞对大促抢流，旺季提前 1 周布局推广。'];}
+      else if(top.k==='进店率'){
+        cause=`曝光 ${momFmt(exp.mom)}，但进店率 ${momFmt(entR.mom)}——流量进来了却不点进来，问题在"门头"（店名/头像/评分/起送价/配送费）。`;
+        actions=['头像换清晰实拍招牌品（白底暖色调），店名加品类关键词。','起送价降到 20 元内、配送费≤3 元，这两项直接影响点击。','把店铺分和好评标签露出门头，差评及时回复处理。'];}
+      else{
+        cause=`进店率 ${momFmt(entR.mom)}，但下单率 ${momFmt(ordR.mom)}——人进来了却不下单，问题在"店内"（菜单/价格/满减/评价）。`;
+        actions=['首屏放 TOP3 爆款 + 高清图，把招牌品摆在最前。','满减第一档门槛低于客单价（客单 21 元就设"满20减3"），让用户一眼看到优惠。','TOP5 商品各补 ≥10 条带图好评；把"招牌+小食+饮品"做成套餐。'];}
+      blocks.push({t:'流量漏斗归因',level,evidence:`曝光 ${exp.v.toFixed(0)}（${momFmt(exp.mom)}）→ 进店 ${ent.v.toFixed(0)}（进店率 ${pctFmt(entR.v)}，${momFmt(entR.mom)}）→ 下单率 ${pctFmt(ordR.v)}（${momFmt(ordR.mom)}）→ 有效订单 ${ord.v}`,cause,actions});
+    }
+  }
+  // ③ 新老客结构
+  if(newR.v!=null||rep.v!=null){
+    const badRep=rep.mom!=null&&rep.mom<-0.05||(rep.pct!=null&&rep.pct<30);
+    blocks.push({t:'新老客与复购',level:badRep?'warn':'good',
+      evidence:`新客占比 ${pctFmt(newR.v)}${newR.mom!=null?'（'+momFmt(newR.mom)+'）':''} · 复购率 ${pctFmt(rep.v)}${rep.mom!=null?'（'+momFmt(rep.mom)+'）':''}${rep.pct!=null?' · '+waterLabel(rep.pct):''}`,
+      cause:badRep?'复购偏弱，说明新客进来后没有形成回访，单靠拉新撑单量不稳定。':'新老客结构基本健康，复购是营收的稳定盘。',
+      actions:badRep?['新客下单后 7 天发定向券（满25减5，7天有效）二次触达。','出餐卡引导好评+收藏，提升下次搜索权重。','每周固定一款引流款，培养老客回访习惯。']:['继续用会员/收藏券维护老客，重点转向拉新扩大盘子。']});
+  }
+  // ④ 补贴效率
+  if(subR.v!=null){
+    const high=subR.pct!=null&&subR.pct>60||(subR.mom!=null&&subR.mom>0.1);
+    blocks.push({t:'补贴效率',level:high?'warn':'good',
+      evidence:`商家补贴率 ${pctFmt(subR.v)}${subR.mom!=null?'（'+momFmt(subR.mom)+'）':''}${subR.pct!=null?' · '+waterLabel(subR.pct):''}`,
+      cause:high?'补贴偏高或还在加码，但营收没同步增长，说明补贴效率在下降。':'补贴水平可控，没有过度依赖满减。',
+      actions:high?['把全场满减改成 TOP3 爆款单品直降，用户感知更强、花费更可控。','核对平台补贴是否同步——平台活动没跟，商家单方面补贴等于白花钱。','核算补贴后毛利，设定补贴率上限并每周复盘。']:['保持补贴纪律，把资源集中到曝光和转化环节。']});
+  }
+  // ⑤ 体验与评分：美团重点看店铺分+综合体验分（综合体验分更重要，拆子维度）；闪购看店铺评分（拆子维度）
+  const mainScore=isMt?M('综合体验分'):score;
+  const subDefs=isMt?[
+    {name:'商品质量分',good:1,act:'商品主图/描述与实物对齐，下架差评集中的 SKU，TOP 商品补齐规格图'},
+    {name:'商品满意度',good:1,act:'复盘差评集中单品的口味稳定性，统一配方与出餐 SOP'},
+    {name:'包装满意度',good:1,act:'换防漏餐盒+封口贴，甜品类加保温/保冷措施'},
+    {name:'复购率',good:1,act:'新客下单后7天发定向券召回，固定一款引流款培养回访习惯'},
+    {name:'服务体验分',good:1,act:'服务体验分由消息回复率与食品安全负反馈率构成，优先修下面两项'},
+    {name:'消息回复率',good:1,act:'开自动回复兜底+人工跟进，回复率提到95%以上'},
+    {name:'食品安全负反馈率',good:-1,act:'查负反馈明细追源头（变质/异物/过期），当天整改并反馈平台'}
+  ]:[
+    {name:'满意度得分',good:1,act:'满意度是味道+包装+服务的综合结果，先修下面拖后腿的子项'},
+    {name:'味道得分',good:1,act:'复盘差评集中单品的口味稳定性，统一配方与出餐 SOP'},
+    {name:'包装得分',good:1,act:'换防漏餐盒+封口贴，甜品类加保温/保冷措施'},
+    {name:'近60日差评人工回复率',good:1,act:'差评24小时内回复+补偿券，争取改评'},
+    {name:'近60日差评率',good:-1,act:'逐条看差评关键词（慢/漏/洒/口味），按频次最高的先整改'},
+    {name:'投诉订单数',good:-1,act:'投诉单当天联系用户解决并记录原因，重复问题追责到具体环节'}
+  ];
+  const subs=subDefs.map(s=>{
+    const m=M(s.name);
+    return{...s,...m,
+      effPct:m.pct==null?null:(s.good===1?m.pct:100-m.pct),  // 负向指标翻转水位：越小越好→换算成"优于多少"
+      effMom:m.mom==null?null:(s.good===1?m.mom:-m.mom)};     // 负向指标翻转环比：涨了=恶化
+  }).filter(s=>s.v!=null&&!(s.good===-1&&s.v===0));  // 负向指标=0（如0投诉）直接视为健康，不参与拖后腿筛选
+  const weakSubs=[...subs].filter(s=>!(s.good===-1&&s.effPct!=null&&s.effPct===0&&s.mom==null))  // 排除全店都0的负向指标
+    .sort((a,b)=>(a.effPct==null?100:a.effPct)-(b.effPct==null?100:b.effPct)||(a.effMom==null?0:a.effMom)-(b.effMom==null?0:b.effMom)).slice(0,3);
+  const subWeak=weakSubs.filter(s=>(s.effPct!=null&&s.effPct<40)||(s.effMom!=null&&s.effMom<-0.1));
+  // 美团店铺分是百分制(<85判低)，综合体验分是5分制(<4.5判低)；闪购店铺评分是5分制
+  const shopLow=isMt?(score.v!=null&&score.v<85):(score.v!=null&&score.v<4.5);
+  const mainLow=(mainScore.v!=null&&mainScore.v<4.5)||(isMt&&shopLow);
+  const level=mainLow?'bad':(subWeak.length?'warn':'good');
+  let evi=isMt?`店铺分 ${score.v!=null?score.v:'-'}${score.pct!=null?'（'+waterLabel(score.pct)+'）':''} · 综合体验分 ${mainScore.v!=null?mainScore.v:'-'}${mainScore.mom!=null?'（'+momFmt(mainScore.mom)+'）':''}${mainScore.pct!=null?'（'+waterLabel(mainScore.pct)+'）':''}`:
+    `店铺评分 ${score.v!=null?score.v:'-'}${score.mom!=null?'（'+momFmt(score.mom)+'）':''}${score.pct!=null?'（'+waterLabel(score.pct)+'）':''}`;
+  evi+='\n子维度：'+subs.map(s=>{
+    const disp=s.v==null?'-':(isRateDef({n:s.name,k:s.d&&s.d.k})||/率|占比/.test(s.name)?pctFmt(s.v):(typeof s.v==='number'&&s.v<10?s.v.toFixed(2):Math.round(s.v)));
+    return s.name+' '+disp+(s.effMom!=null?'('+momFmt(s.mom)+')':'');
+  }).join('、');
+  const cause=mainLow
+    ?`${isMt?'综合体验分/店铺分':'店铺评分'}偏低会直接压自然排名和曝光，是流量问题的根子。${subWeak.length?'最拖后腿的子项：'+subWeak.map(s=>s.name).join('、')+'。':''}`
+    :(subWeak.length?`主评分还行，但子项「${subWeak.map(s=>s.name).join('、')}」明显偏弱，会持续拖累综合评分。`:'体验分各项健康，是自然流量的基础盘。');
+  const actions=subWeak.length?subWeak.map(s=>s.act):(mainLow?['逐条看近7天差评关键词：出餐慢/漏发/洒漏/口味，按频次整改。','评分拉回4.5以上：差评24小时内回复+补偿券，包装加防漏膜/封口贴。']:['维持当前出品与包装标准，把体验分稳定在高位。']);
+  blocks.push({t:isMt?'体验与评分（店铺分/综合体验分）':'体验与评分（店铺评分）',level,evidence:evi,cause,actions});
+  // ⑥ 订单履约：取消/退单
+  if(cancel.v!=null||blameCancel.v!=null){
+    const bad=(cancel.mom!=null&&cancel.mom>0.2)||(blameCancel.mom!=null&&blameCancel.mom>0.2)||(blameCancel.pct!=null&&blameCancel.pct>60);
+    blocks.push({t:isMt?'取消订单':'退单/无效单',level:bad?'warn':'good',
+      evidence:`${isMt?'取消订单':'无效订单'} ${cancel.v!=null?cancel.v.toFixed(0):'-'}（${momFmt(cancel.mom)}）· 商责${isMt?'取消':'退单'} ${blameCancel.v!=null?blameCancel.v.toFixed(0):'-'}（${momFmt(blameCancel.mom)}）${blameCancel.pct!=null?' · '+waterLabel(blameCancel.pct):''}`,
+      cause:bad?'取消/商责退单上升，说明履约或商品稳定性出问题，直接吃掉有效订单。':'取消与退单水平可控，履约稳定。',
+      actions:bad?['逐条看取消原因：缺货/出餐慢/配送问题，缺货立即补库存、出餐慢优化备餐。','商责取消高峰时段提前限流或延长预计出餐时间，避免超时取消。','核对是否有恶意单/异常地址，必要时反馈平台。']:['保持库存与出餐节奏，继续监控取消率。']});
+  }
+  // ⑦ 商品结构：优质商品率/动销率
+  if(quality.v!=null){
+    const low=(quality.pct!=null&&quality.pct<30)||(quality.mom!=null&&quality.mom<-0.1);
+    blocks.push({t:'商品结构',level:low?'warn':'good',
+      evidence:`${isMt?'优质商品率':'动销率'} ${pctFmt(quality.v)}${quality.mom!=null?'（'+momFmt(quality.mom)+'）':''}${quality.pct!=null?' · '+waterLabel(quality.pct):''}`,
+      cause:low?'商品结构偏弱：动销/优质品少，用户进店后可选面窄，影响下单转化。':'商品结构健康，主力品有动销。',
+      actions:low?['盘点上架商品，把零动销的 SKU 下架或改主图，集中资源打 3~5 个爆款。','爆款补齐规格图、详情和带图好评，提升点击与下单。','每周看动销排行，末位商品及时调整。']:['维持爆款运营，定期上新测试。']});
+  }
+  // ⑧ 评价与体验细分
+  if(negRate.v!=null||replyRate.v!=null){
+    const bad=(negRate.mom!=null&&negRate.mom>0.2)||(negRate.pct!=null&&negRate.pct<30)||(replyRate.pct!=null&&replyRate.pct<30);
+    blocks.push({t:'评价与口碑',level:bad?'warn':'good',
+      evidence:`${isMt?'食品安全负反馈率':'近60日差评率'} ${pctFmt(negRate.v)}${negRate.mom!=null?'（'+momFmt(negRate.mom)+'）':''} · 消息回复率 ${pctFmt(replyRate.v)}${replyRate.pct!=null?' · '+waterLabel(replyRate.pct):''}`,
+      cause:bad?'差评/负反馈偏高或回复不及时，口碑拖累转化与自然排名。':'口碑与回复水平正常。',
+      actions:bad?['差评 24 小时内必回，给出解决方案（补发/退款/优惠券），争取改评。','消息回复率提到 95% 以上，设置自动回复兜底。','食品安全/洒漏类差评单独建台账，追根源头整改。']:['保持回复时效，继续积累好评。']});
+  }
+  // ⑨ 补贴结构：三方补贴谁在缩
+  if(platSub.v!=null||agentSub.v!=null){
+    const platDown=platSub.mom!=null&&platSub.mom<-0.1, agentDown=agentSub.mom!=null&&agentSub.mom<-0.1;
+    if(platDown||agentDown){
+      blocks.push({t:'补贴结构变化',level:'warn',
+        evidence:`平台补贴率 ${pctFmt(platSub.v)}${platSub.mom!=null?'（'+momFmt(platSub.mom)+'）':''} · 代理商补贴率 ${pctFmt(agentSub.v)}${agentSub.mom!=null?'（'+momFmt(agentSub.mom)+'）':''}`,
+        cause:'平台或代理商补贴收缩，用户到手优惠变少，价格竞争力下降——这部分是外部变化，需商家补位。',
+        actions:['补贴收缩的缺口用商家单品直降补位，别用全场满减（成本高、感知弱）。','和平台/代理商沟通补贴恢复节点，提前做活动衔接。','盯竞对补贴力度，必要时短期加大爆款补贴抢回价格带。']});
+    }
+  }
+  // 一句话结论：取最差的一条 + 营收方向
+  const worstBlock=blocks.filter(b=>b.level==='bad')[0]||blocks.filter(b=>b.level==='warn')[0];
+  let headline='';
+  if(rev.mom!=null){
+    headline=`本期营收${rev.mom>=0?'增长':'下滑'} ${Math.abs(rev.mom*100).toFixed(1)}%（${rev.v.toFixed(0)}），订单 ${ord.v} 单、客单价 ${aov.v!=null?aov.v.toFixed(2):'-'}。`;
+    if(worstBlock)headline+=`最需要优先处理：${worstBlock.t}——${worstBlock.cause}`;
+  }else headline='该店本期数据已更新，详见下方逐环诊断。';
+  return{headline,blocks};
+}
+function renderDiag(plat){
+  const c=diagCfg(plat),box=$(c.content);if(!box)return;
+  const store=$(c.store).value,period=$(c.period).value;
+  const curDates=diagDates(plat);
+  if(!store||!curDates.length){box.innerHTML='<div class="empty">请先选择门店和日期（该平台暂无数据）</div>';return}
+  const dateLabel=curDates[0]+(curDates.length>1?' ~ '+curDates[curDates.length-1]:'');
+  const defs=METRIC_DEFS[plat],isOut=diagMode[plat]==='out';
+  // 6层数据准备
+  const coreNames=plat==='美团'?['订单收入','有效订单','顾客实付','曝光人数','入店人数','入店转化率','下单转化率','客单价','实付单均价']:['营业额','有效订单','曝光人数','进店人数','进店转化率','下单转化率','单均实付','单均收入','动销率'];
+  const core=coreNames.map(n=>defs.find(d=>d.n===n)).filter(Boolean).map(def=>({def,...diagMetric(plat,store,def,curDates,period)}));
+  // 漏斗
+  const funnelNames=plat==='美团'?['曝光人数','入店人数','下单人数','有效订单']:['曝光人数','进店人数','下单人数','有效订单'];
+  const funnel=funnelNames.map(n=>({n,def:defs.find(d=>d.n===n||d.f===n),v:diagMetric(plat,store,{k:'sum',f:n},curDates,period).v}));
+  // 深度诊断引擎：业务链逐环归因 + 具体动作
+  const deep=buildDeepDiagnosis(plat,store,curDates,period,defs);
+  const concl=deep.headline;
+  let html='';
+  // 层1：一句话结论
+  const prevDates=curDates.map(d=>shiftDate(d,period));
+  const prevLabel=prevDates.length?(prevDates[0]+(prevDates.length>1?' ~ '+prevDates[prevDates.length-1]:'')):'-';
+  html+=`<div class="diag-hero"><h2>${esc(store.replace('芋圆壹号',''))} · ${plat} 单店诊断 <span style="font-size:12px;font-weight:400;color:var(--muted)">本期 ${dateLabel}（${curDates.length}天） · ${period}环比对比 ${prevLabel} · ${isOut?'对外截图版':'内部版'}</span></h2><div class="concl">${esc(concl)}</div><div class="diag-note">环比口径与数据看板一致：本期每天往前移1${period==='日'?'天':period==='周'?'周':'月'}做同天数对比。看板若用不同对比周期（如周环比），环比数字会不同，但本期值是同一套。</div>${isOut?'<div class="diag-note">对外版：仅展示水位区间，不含其他门店名称与具体数值，可安全截图。</div>':''}</div>`;
+  // 层2：核心仪表盘
+  html+='<div class="diag-sec"><h3>① 核心仪表盘</h3><div class="diag-kpis">';
+  core.forEach(x=>{
+    const val=fmtMetric(x.def,x.v);
+    const cmp=isOut?`<span class="cmp" style="color:#7c3aed">${waterLabel(x.pct)}</span>`
+      :`<span class="cmp">${x.mom==null?'<span class="muted">环比-</span>':`<span class="${x.mom>0?'up':'down'}">${x.mom>0?'+':''}${(x.mom*100).toFixed(1)}${isRateDef(x.def)?'pp':'%'}</span>`}　<span style="color:#7c3aed">${waterLabel(x.pct)}</span></span>`;
+    html+=`<div class="diag-kpi"><div class="lbl">${esc(x.def.n)}</div><div class="val">${val}</div>${cmp}</div>`;
+  });
+  html+='</div></div>';
+  // 层3：漏斗下钻
+  html+='<div class="diag-sec"><h3>② 流量漏斗</h3><div class="diag-funnel">';
+  funnel.forEach((f,i)=>{
+    html+=`<div class="diag-fstep"><div class="n">${f.v==null?'-':Math.round(f.v).toLocaleString('zh-CN')}</div><div class="t">${esc(f.n)}</div></div>`;
+    if(i<funnel.length-1)html+='<div class="diag-farr">→</div>';
+  });
+  html+='</div><div class="diag-note">漏斗各环节的转化率见核心仪表盘；对外版仅展示本店数值。</div></div>';
+  // 层3：逐环归因（数据逻辑链）
+  html+='<div class="diag-sec"><h3>③ 逐环归因 · 数据逻辑链</h3>';
+  deep.blocks.forEach(b=>{
+    const cls=b.level==='bad'?'bad':(b.level==='warn'?'warn':'good');
+    const tag=b.level==='bad'?'<span class="badge red" style="margin-left:6px">重点整改</span>':(b.level==='warn'?'<span class="badge amber" style="margin-left:6px">需关注</span>':'<span class="badge green" style="margin-left:6px">健康</span>');
+    html+=`<div class="diag-chain ${cls}"><div class="chain-title"><b>${esc(b.t)}</b>${tag}</div><div class="chain-evi">${esc(b.evidence)}</div><div class="chain-cause">归因：${esc(b.cause)}</div></div>`;
+  });
+  html+='</div>';
+  // 层4：具体行动清单（每个归因对应可执行动作）
+  html+='<div class="diag-sec"><h3>④ 具体行动清单</h3>';
+  let step=0;
+  deep.blocks.filter(b=>b.level!=='good').forEach(b=>{
+    html+=`<div class="diag-action-block"><div class="action-h">针对「${esc(b.t)}」：</div>`;
+    b.actions.forEach(a=>{step++;html+=`<div class="action-item">${step}. ${esc(a)}</div>`});
+    html+='</div>';
+  });
+  if(!step)html+='<div class="diag-advice">各项指标健康，保持当前运营节奏，重点转向拉新和复购。</div>';
+  html+='</div>';
+  // 层6：全量明细折叠
+  html+='<div class="diag-sec"><h3>⑤ 全量指标明细</h3><details><summary style="cursor:pointer;color:var(--blue)">展开查看全部 '+defs.length+' 项指标</summary><div class="diag-detail" style="margin-top:10px"><table><thead><tr><th>指标</th><th>本期值</th>'+(isOut?'<th>水位</th>':'<th>环比</th><th>水位</th>')+'</tr></thead><tbody>';
+  defs.forEach(def=>{
+    const m=diagMetric(plat,store,def,curDates,period);
+    html+=`<tr><td>${esc(def.n)}</td><td>${fmtMetric(def,m.v)}</td>`;
+    if(!isOut)html+=`<td>${m.mom==null?'-':`<span class="${m.mom>0?'up':'down'}">${m.mom>0?'+':''}${(m.mom*100).toFixed(1)}${isRateDef(def)?'pp':'%'}</span>`}</td>`;
+    html+=`<td>${waterLabel(m.pct)}</td></tr>`;
+  });
+  html+='</tbody></table></div></details></div>';
+  box.innerHTML=html;
+}
+function copyDiagText(plat){
+  const c=diagCfg(plat),store=$(c.store).value,period=$(c.period).value;
+  const curDates=diagDates(plat);
+  if(!store||!curDates.length){toast('请先选择门店和日期');return}
+  const dateLabel=curDates[0]+(curDates.length>1?' ~ '+curDates[curDates.length-1]:'');
+  const defs=METRIC_DEFS[plat];
+  const coreNames=plat==='美团'?['订单收入','有效订单','入店转化率','下单转化率','客单价']:['营业额','有效订单','进店转化率','下单转化率','单均实付'];
+  let lines=[store.replace('芋圆壹号','')+' '+plat+' 单店诊断（'+dateLabel+'，'+period+'环比）',''];
+  coreNames.forEach(n=>{const def=defs.find(d=>d.n===n);if(!def)return;const m=diagMetric(plat,store,def,curDates,period);lines.push(n+'：'+fmtMetric(def,m.v)+'（'+waterLabel(m.pct)+'）')});
+  lines.push('','行动建议请见页面诊断。');
+  const text=lines.join('\n');
+  if(navigator.clipboard)navigator.clipboard.writeText(text).then(()=>toast('诊断文字已复制')).catch(()=>toast('复制失败，请手动选择'));
+  else{const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();toast('诊断文字已复制')}
+}
+
+// ===== 动作复盘统计：本周/本月/全部/自定义，按门店汇总动作，点门店展开明细 =====
+let aStatPeriod='week', aStatPlat='all', aStatOpenStore=null, aStatCustomRange=null;
+function actionStatRange(){
+  const t=today();
+  if(aStatPeriod==='all')return {lo:'0000-00-00',hi:'9999-99-99',label:'全部时间'};
+  if(aStatPeriod==='custom'&&aStatCustomRange){return {lo:aStatCustomRange.lo,hi:aStatCustomRange.hi,label:aStatCustomRange.lo+' ~ '+aStatCustomRange.hi}}
+  if(aStatPeriod==='month')return {lo:t.slice(0,7)+'-01',hi:t,label:t.slice(0,7)+' 月初至今'};
+  const d=new Date(), dow=(d.getDay()+6)%7;d.setDate(d.getDate()-dow);
+  return {lo:dstr(d),hi:t,label:dstr(d)+' 起本周'};
+}
+function setAstatCustom(){
+  const lo=$('astatLo').value,hi=$('astatHi').value;
+  if(!lo||!hi){toast('请选起止日期');return}
+  if(lo>hi){toast('起始日期不能晚于结束日期');return}
+  aStatCustomRange={lo,hi};aStatPeriod='custom';aStatOpenStore=null;
+  document.querySelectorAll('[data-astat]').forEach(x=>x.classList.remove('on'));  // 取消周期按钮高亮
+  renderActionStats();
+}
+function onAstatCustom(){/* 日期改动不自动统计，点「按区间统计」才生效 */}
+// 当前统计范围内的动作（含平台+时间+权限过滤）
+function aStatRows(){
+  const r=actionStatRange();
+  return acts.filter(a=>visible(a.store_name)
+    &&(aStatPlat==='all'||a.platform===aStatPlat)
+    &&a.act_date>=r.lo&&a.act_date<=r.hi);
+}
+function renderActionStats(){
+  const box=$('actionStatBody');if(!box)return;
+  const r=actionStatRange();
+  const rows=aStatRows();
+  $('actionStatRange').textContent=r.label+' · '+(aStatPlat==='all'?'全部平台':aStatPlat)+' · 共 '+rows.length+' 条';
+  // 按归一化门店名分组（全角/半角括号视为同一店，避免同一店拆成两张卡片重复统计）
+  const byStore={},storeLabel={};
+  rows.forEach(a=>{const k=normStore(a.store_name);if(!byStore[k]){byStore[k]=[];storeLabel[k]=a.store_name}byStore[k].push(a)});
+  const sorted=Object.keys(byStore).sort((x,y)=>byStore[y].length-byStore[x].length);
+  if(!sorted.length){box.innerHTML='<div class="empty" style="padding:20px">该周期还没有动作记录</div>';return}
+  const allPlat=aStatPlat==='all';
+  let html='<div class="kpi-grid">';
+  sorted.forEach(st=>{
+    const list=byStore[st], n=list.length, disp=storeLabel[st];
+    const types=[...new Set(list.map(a=>a.act_type))].join('/');
+    const open=aStatOpenStore===st;
+    // 头部平台分布：全平台时显示 美团N·闪购M
+    let platSummary='';
+    if(allPlat){
+      const mc=list.filter(a=>a.platform==='美团').length,sc=list.filter(a=>a.platform==='闪购').length;
+      platSummary=`<div style="display:flex;gap:6px;margin-top:4px;font-size:11px">${mc?`<span class="badge amber">美团 ${mc}条</span>`:''}${sc?`<span class="badge blue">闪购 ${sc}条</span>`:''}</div>`;
+    }
+    // 明细：全平台按平台分两组
+    let detail='';
+    if(open){
+      if(allPlat){
+        detail=[['美团','美团'],['闪购','淘宝闪购']].map(([key,label])=>{
+          const sub=list.filter(a=>a.platform===key);if(!sub.length)return '';
+          return `<div style="margin-top:8px"><div style="font-size:11px;font-weight:600;color:${key==='美团'?'#b45309':'#1d4ed8'};padding:3px 6px;background:${key==='美团'?'#fffbeb':'#eff6ff'};border-radius:4px">${label} · ${sub.length}条</div>${sub.map(a=>`<div style="font-size:11px;padding:3px 6px;border-bottom:1px solid #f3f4f6"><span class="muted">${esc(a.act_date)}</span> ${esc(a.act_type)}：${esc(String(a.content).slice(0,60))}</div>`).join('')}</div>`;
+        }).join('');
+      }else{
+        detail=`<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px">${list.map(a=>`<div style="font-size:11px;padding:3px 0;border-bottom:1px solid #f3f4f6"><span class="muted">${esc(a.act_date)}</span> ${esc(a.act_type)}：${esc(String(a.content).slice(0,60))}</div>`).join('')}</div>`;
+      }
+    }
+    html+=`<div class="card" style="margin:0;padding:10px 12px;cursor:pointer;border-color:${n>=3?'#fca5a5':'var(--line)'}" onclick="toggleActionStatStore('${esc(st).replace(/'/g,"\\'")}')">
+      <div style="font-size:13px;font-weight:600">${esc(disp.replace('芋圆壹号',''))} <span class="badge blue">${n} 条</span></div>
+      ${platSummary}
+      <div class="muted" style="font-size:11px;margin-top:4px">${esc(types)}</div>
+      ${detail}
+    </div>`;
+  });
+  html+='</div>';
+  box.innerHTML=html;
+}
+function toggleActionStatStore(st){aStatOpenStore=aStatOpenStore===st?null:st;renderActionStats()}
+document.querySelectorAll('[data-astat]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-astat]').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');aStatPeriod=b.dataset.astat;aStatOpenStore=null;renderActionStats();
+});
+document.querySelectorAll('[data-astat-plat]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-astat-plat]').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');aStatPlat=b.dataset.astatPlat;aStatOpenStore=null;renderActionStats();
+});
+
+function renderKPI(){
+  const t=today(), wk=new Date();wk.setDate(wk.getDate()-wk.getDay());
+  const v=acts.filter(a=>visible(a.store_name));  // 成员只看自己负责门店的统计
+  $('kpiToday').textContent=v.filter(a=>a.act_date===t).length;
+  $('kpiWeek').textContent=v.filter(a=>a.act_date>=todayStr(wk)).length;
+  $('kpiPending').textContent=v.filter(a=>a.status==='待跟进'||a.status==='进行中').length;
+  $('kpiDone').textContent=v.filter(a=>a.status==='已完成').length;
+}
+function todayStr(d){return d.toLocaleDateString('sv-SE')}
+const normStore=s=>String(s||'').replace(/（/g,'(').replace(/）/g,')').trim();  // 门店名括号归一化（全角/半角视为同一店）
+function renderFilters(){
+  // 首次注入多选门店组件 HTML（只注入一次，避免重建丢失选中状态）
+  const ah=$('aMS-host'),th=$('tMS-host'),sh=$('smMS-host');
+  if(ah&&!ah.firstChild)ah.innerHTML=msHtml('action');
+  if(th&&!th.firstChild)th.innerHTML=msHtml('todo');
+  if(sh&&!sh.firstChild)sh.innerHTML=msHtml('summary');
+  // 初始化/刷新两个多选门店组件的可选列表（用全部已知门店，不随平台联动，避免筛选后选项变少）
+  const all=msAllStores();
+  multiStoreCfg.action.all=all;multiStoreCfg.todo.all=all;multiStoreCfg.summary.all=all;
+  // 清理已不在列表里的选中项
+  ['action','todo','summary'].forEach(k=>{const cfg=multiStoreCfg[k];[...cfg.sel].forEach(s=>{if(!all.some(n=>normStore(n)===normStore(s)))cfg.sel.delete(s)})});
+  msRender('action');msRender('todo');msRender('summary');
+  const ta=$('tAssignee');if(!ta)return;
+  const c2=ta.value;
+  const akw=($('tAssigneeSearch').value||'').trim();
+  const anames=[...new Set(todos.map(t=>t.assignee).filter(Boolean))].sort().filter(n=>!akw||n.includes(akw));
+  ta.innerHTML='<option value="all">全部责任人</option>'+anames.map(n=>`<option>${esc(n)}</option>`).join('');
+  if(c2==='all'||anames.includes(c2))ta.value=c2; else ta.value='all';
+}
+function filteredActions(){
+  const fd=$('fDate').value, fp=$('fPlatform').value, fst=$('fStatus').value, q=$('fSearch').value.trim();
+  const t=today(), wk=new Date();wk.setDate(wk.getDate()-wk.getDay()); const wks=todayStr(wk);
+  const mon=t.slice(0,7);
+  return acts.filter(a=>visible(a.store_name)
+    &&(fd==='all'||(fd==='today'&&a.act_date===t)||(fd==='week'&&a.act_date>=wks)||(fd==='month'&&a.act_date.startsWith(mon)))
+    &&msMatch('action',a.store_name)&&(fp==='all'||a.platform===fp)&&(fst==='all'||a.status===fst)
+    &&(!q||(a.content||'').includes(q)||(a.store_name||'').includes(q)));
+}
+function renderActions(){
+  const rows=filteredActions();
+  $('actionBody').innerHTML=rows.length?rows.map(a=>{
+    const canDel=!!me&&(me.role==='admin'||a.actor===me.name);
+    return `<tr>
+    <td class="ck">${canDel?`<input type="checkbox" class="rowSel" data-id="${a.id}" ${sel.action.has(a.id)?'checked':''} onchange="toggleSel('action',${a.id},this.checked)">`:''}</td>
+    <td>${esc(a.act_date)}</td><td>${esc(a.store_name)}</td>
+    <td><span class="badge ${a.platform==='美团'?'amber':'blue'}">${esc(a.platform)}</span></td>
+    <td>${esc(a.act_type)}</td><td style="max-width:320px">${esc(a.content)}</td><td>${esc(a.actor)}</td>
+    <td>${esc(a.follow_date||'-')}</td>
+    <td><span class="badge ${a.status==='已完成'?'green':a.status==='已放弃'?'gray':a.status==='进行中'?'blue':'amber'}">${esc(a.status)}</span></td>
+    <td style="max-width:200px">${esc(a.result||'')}</td>
+    <td><button class="btn" style="padding:3px 8px" onclick="editAction(${a.id})">编辑</button>${canDel?` <button class="btn danger" style="padding:3px 8px" onclick="delAction(${a.id})">删</button>`:''}</td></tr>`;
+  }).join(''):'<tr><td colspan="11" class="empty">还没有动作记录，点左上角记一条</td></tr>';
+  syncBulkBar('action',rows);
+}
+function renderTodos(){
+  const fs=$('tStatus').value, fa=$('tAssignee').value;
+  const t=today();
+  const rows=todos.filter(x=>visible(x.store_name)&&msMatch('todo',x.store_name)&&(fs==='all'||x.status===fs)&&(fa==='all'||x.assignee===fa));
+  $('todoBody').innerHTML=rows.length?rows.map(x=>{
+    const late=x.due_date&&x.due_date<t&&x.status!=='已完成';
+    return `<tr><td class="ck"><input type="checkbox" class="rowSel" data-id="${x.id}" ${sel.todo.has(x.id)?'checked':''} onchange="toggleSel('todo',${x.id},this.checked)"></td>
+    <td style="${late?'color:var(--red);font-weight:600':''}">${esc(x.due_date||'-')}${late?' ⚠':''}</td>
+    <td>${esc(x.store_name)} ${x.platform?`<span class="badge gray">${esc(x.platform)}</span>`:''}</td>
+    <td>${esc(x.title)}</td><td>${esc(x.assignee)}</td>
+    <td><select onchange="setTodoStatus(${x.id},this.value)" style="padding:3px 6px;font-size:12px">${STATUSES.map(s=>`<option ${x.status===s?'selected':''}>${s}</option>`).join('')}</select></td>
+    <td>${esc(x.note||'')}</td><td><button class="btn danger" style="padding:3px 8px" onclick="delTodo(${x.id})">删</button></td></tr>`
+  }).join(''):'<tr><td colspan="8" class="empty">暂无待办</td></tr>';
+  syncBulkBar('todo',rows);
+}
+function renderStores(){
+  const rows=stores.filter(s=>visible(s.store_name));
+  $('storeCount').textContent=rows.length;
+  const canEdit=me&&me.role==='admin';
+  $('storeBody').innerHTML=rows.length?rows.map(s=>`<tr>
+    <td class="ck">${canEdit?`<input type="checkbox" class="rowSel" data-id="${s.id}" ${sel.store.has(s.id)?'checked':''} onchange="toggleSel('store',${s.id},this.checked)">`:''}</td>
+    <td>${esc(s.store_name)}</td>
+    <td><span class="badge ${s.platform==='美团'?'amber':'blue'}">${esc(s.platform)}</span></td>
+    <td><span class="badge ${s.city_type==='直营'?'green':'amber'}">${esc(s.city_type)}</span></td>
+    <td>${esc(s.owner||'-')}</td><td>${esc(s.note||'')}</td>
+    <td>${canEdit?`<button class="btn" style="padding:3px 8px" onclick="editStore(${s.id})">编辑</button> <button class="btn danger" style="padding:3px 8px" onclick="delStore(${s.id})">删</button>`:''}</td>
+    </tr>`).join(''):'<tr><td colspan="7" class="empty">暂无门店档案</td></tr>';
+  syncBulkBar('store',rows);
+}
+function storeForm(s){
+  s=s||{};
+  return `<h2>${s.id?'编辑':'新增'}门店</h2>
+    <div class="row"><label>门店名</label><input id="sName" value="${esc(s.store_name||'')}" placeholder="如：芋圆壹号(东阳六石店)"></div>
+    <div class="row"><label>平台</label><select id="sPlat"><option ${s.platform==='美团'?'selected':''}>美团</option><option ${s.platform==='闪购'?'selected':''}>闪购</option></select></div>
+    <div class="row"><label>城市类型</label><select id="sType"><option ${s.city_type==='直营'?'selected':''}>直营</option><option ${s.city_type==='代理商'?'selected':''}>代理商</option></select></div>
+    <div class="row"><label>负责人</label><input id="sOwner" value="${esc(s.owner||'')}"></div>
+    <div class="row"><label>备注</label><textarea id="sNote">${esc(s.note||'')}</textarea></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveStore(${s.id||0})">保存</button></div>`;
+}
+function editStore(id){const s=stores.find(x=>x.id===id);if(s)openModal(storeForm(s))}
+async function saveStore(id){
+  const d={store_name:$('sName').value.trim(),platform:$('sPlat').value,city_type:$('sType').value,owner:$('sOwner').value.trim(),note:$('sNote').value.trim(),updated_at:new Date().toISOString()};
+  if(!d.store_name){toast('门店名必填');return}
+  try{
+    if(id) await api('wy_stores?id=eq.'+id,{method:'PATCH',body:JSON.stringify(d)});
+    else await api('wy_stores',{method:'POST',body:JSON.stringify(d)});
+    closeModal();await loadAll();toast('已保存');
+  }catch(e){toast('保存失败：'+e.message.slice(0,120))}
+}
+async function delStore(id){
+  const s=stores.find(x=>x.id===id);
+  if(!confirm(`确定删除这条门店档案？\n\n${s?(s.store_name+' · '+s.platform):''}\n\n删除后该门店的动作/待办仍保留，但档案需重新录入。此操作不可撤销。`))return;
+  try{await api('wy_stores?id=eq.'+id,{method:'DELETE'});await loadAll();toast('已删除')}
+  catch(e){toast('删除失败：'+e.message.slice(0,120))}
+}
+function downloadTemplate(){
+  const csv='\ufeffstore_name,platform,city_type,owner,note\n示例门店(示例店),美团,直营,,\n示例门店(示例店),闪购,代理商,,\n';
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='门店档案导入模板.csv';a.click();
+}
+function parseCSV(text){
+  const lines=text.replace(/^\ufeff/,'').trim().split(/\r?\n/);
+  const head=lines[0].split(',').map(x=>x.trim());
+  return lines.slice(1).map(l=>{const v=l.split(',');const o={};head.forEach((h,i)=>o[h]=(v[i]||'').trim());return o});
+}
+async function importStoresCSV(file){
+  const text=await file.text();const rows=parseCSV(text);
+  if(!rows.length||!rows[0].store_name){toast('CSV格式不对，需含store_name列');return}
+  let ok=0,fail=0;
+  for(const r of rows){
+    const d={store_name:r.store_name,platform:r.platform||'美团',city_type:r.city_type||'直营',owner:r.owner||'',note:r.note||'',updated_at:new Date().toISOString()};
+    try{
+      const ex=stores.find(s=>s.store_name===d.store_name&&s.platform===d.platform);
+      if(ex) await api('wy_stores?id=eq.'+ex.id,{method:'PATCH',body:JSON.stringify(d)});
+      else await api('wy_stores',{method:'POST',body:JSON.stringify(d)});
+      ok++;
+    }catch(e){fail++}
+  }
+  await loadAll();toast(`导入完成：成功${ok}条${fail?`，失败${fail}条`:''}`);
+}
+
+// ---------- 批量导入门店ID ----------
+function storeIdMap(plat){
+  // 从 rawData 的 fields 建立 门店ID → 门店名（兼容多种字段名写法）
+  const mkField=f=>f['门店id']||f['门店编号']||f['门店ID']||f['店铺ID']||'';
+  const map={};
+  for(const r of rawData){
+    if(r.platform!==plat)continue;
+    const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;
+    const id=String(mkField(f)||'').trim();
+    if(id&&r.store_name&&!map[id])map[id]=r.store_name;  // 同一ID取首次出现
+  }
+  return map;
+}
+function openBatchModal(){
+  const idfMt=Object.keys(storeIdMap('美团')).length, idfSg=Object.keys(storeIdMap('闪购')).length;
+  openModal(`<h2>批量导入门店ID · 记动作</h2>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">粘贴门店ID（一行一个，支持从 Excel 复制一列）。系统按ID自动识别门店，统一填写一条动作，批量生成每条门店动作。</div>
+    <div class="row"><label>平台</label><select id="bPlat" onchange="previewBatch()"><option value="美团">美团（${idfMt}个ID）</option><option value="闪购">淘宝闪购（${idfSg}个ID）</option></select></div>
+    <div class="row"><label>门店ID</label><textarea id="bIds" rows="6" placeholder="每行一个ID，如：\n30448195\n33850593" oninput="previewBatch()"></textarea></div>
+    <div id="bPreview" style="font-size:12px;margin:8px 0;padding:8px;background:#f8fafc;border-radius:6px;min-height:30px">等待输入门店ID…</div>
+    <div class="row"><label>日期</label><input type="date" id="bDate" value="${today()}"></div>
+    <div class="row"><label>动作类型</label><select id="bType">${ACT_TYPES.map(x=>`<option>${x}</option>`).join('')}</select></div>
+    <div class="row"><label>具体内容</label><textarea id="bContent" rows="2"></textarea></div>
+    <div class="row"><label>执行人</label><input id="bActor" value="${esc(me.name)}"></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveBatch()">批量保存</button></div>`);
+}
+function previewBatch(){
+  const plat=$('bPlat').value, ids=($('bIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  const map=storeIdMap(plat);
+  const ok=ids.filter(id=>map[id]), bad=ids.filter(id=>!map[id]);
+  const box=$('bPreview');
+  if(!ids.length){box.innerHTML='等待输入门店ID…';return}
+  box.innerHTML=`<b>识别结果：</b>${ok.length}/${ids.length} 匹配　${bad.length?`<span style="color:#dc2626">未识别：${bad.slice(0,5).join(', ')}${bad.length>5?'…':''}</span>`:''}<br><span style="color:#374151">${ok.slice(0,8).map(id=>esc(map[id].replace('芋圆壹号',''))).join('、')}${ok.length>8?' …':''}</span>`;
+}
+async function saveBatch(){
+  const plat=$('bPlat').value, ids=($('bIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  const content=$('bContent').value.trim();
+  if(!ids.length||!content){toast('门店ID和内容必填');return}
+  const map=storeIdMap(plat);
+  const stores2=[...new Set(ids.map(id=>map[id]).filter(Boolean))];
+  if(!stores2.length){toast('没有识别到有效门店');return}
+  const d={act_date:$('bDate').value,platform:plat,act_type:$('bType').value,content,actor:$('bActor').value.trim()||me.name,status:'已完成'};
+  if(!confirm(`将为 ${stores2.length} 家店各生成一条动作：\n${stores2.slice(0,6).map(x=>x.replace('芋圆壹号','')).join('、')}${stores2.length>6?'…':''}\n\n动作：${d.act_type} - ${content.slice(0,40)}\n确认？`))return;
+  let ok=0,fail=0;const logRows=[],madeRows=[];
+  bulkBusy=true;
+  try{
+    for(const st of stores2){
+      try{
+        const [row]=await api('wy_actions',{method:'POST',body:JSON.stringify({...d,store_name:st})});
+        if(row&&row.id){madeRows.push(row);logRows.push({table_name:'wy_actions',row_id:row.id,actor:me.name,action:'insert',detail:'批量导入 '+d.act_type+':'+content.slice(0,40)})}
+        ok++;
+      }catch(e){fail++}
+    }
+    // 日志一次性批量写，不再逐条
+    try{if(logRows.length)await api('wy_logs',{method:'POST',body:JSON.stringify(logRows)})}catch(e){}
+    bulkBusy=false;
+    if(madeRows.length)pushUndo(`批量记${ok}条动作`,madeRows.map(r=>opDelete('wy_actions',r.id)),madeRows.map(r=>opInsert('wy_actions',r)));
+    closeModal();await refreshActionsTodos();toast(`批量完成：${ok}条${fail?'，失败'+fail:''}（可 Ctrl+Z 撤销）`);
+  }catch(e){bulkBusy=false;toast('批量失败：'+e.message.slice(0,120))}
+}
+
+// ---------- 批量导入门店ID · 建待办 ----------
+function openBatchTodoModal(){
+  const idfMt=Object.keys(storeIdMap('美团')).length, idfSg=Object.keys(storeIdMap('闪购')).length;
+  openModal(`<h2>批量导入门店ID · 建待办</h2>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">粘贴门店ID（一行一个，支持从 Excel 复制一列）。系统按ID自动识别门店，统一填写一条待办，批量生成每条门店待办。</div>
+    <div class="row"><label>平台</label><select id="tbPlat" onchange="previewBatchTodo()"><option value="美团">美团（${idfMt}个ID）</option><option value="闪购">淘宝闪购（${idfSg}个ID）</option></select></div>
+    <div class="row"><label>门店ID</label><textarea id="tbIds" rows="6" placeholder="每行一个ID，如：\n30448195\n33850593" oninput="previewBatchTodo()"></textarea></div>
+    <div id="tbPreview" style="font-size:12px;margin:8px 0;padding:8px;background:#f8fafc;border-radius:6px;min-height:30px">等待输入门店ID…</div>
+    <div class="row"><label>事项</label><input id="tbTitle" placeholder="如：核查满减活动配置"></div>
+    <div class="row"><label>截止日</label><input type="date" id="tbDue" value="${today()}"></div>
+    <div class="row"><label>责任人</label><input id="tbAssignee" value="${esc(me.name)}"></div>
+    <div class="row"><label>备注</label><textarea id="tbNote" rows="2"></textarea></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveBatchTodo()">批量保存</button></div>`);
+}
+function previewBatchTodo(){
+  const plat=$('tbPlat').value, ids=($('tbIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  const map=storeIdMap(plat);
+  const ok=ids.filter(id=>map[id]), bad=ids.filter(id=>!map[id]);
+  const box=$('tbPreview');
+  if(!ids.length){box.innerHTML='等待输入门店ID…';return}
+  box.innerHTML=`<b>识别结果：</b>${ok.length}/${ids.length} 匹配　${bad.length?`<span style="color:#dc2626">未识别：${bad.slice(0,5).join(', ')}${bad.length>5?'…':''}</span>`:''}<br><span style="color:#374151">${ok.slice(0,8).map(id=>esc(map[id].replace('芋圆壹号',''))).join('、')}${ok.length>8?' …':''}</span>`;
+}
+async function saveBatchTodo(){
+  const plat=$('tbPlat').value, ids=($('tbIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  const title=$('tbTitle').value.trim();
+  if(!ids.length||!title){toast('门店ID和事项必填');return}
+  const map=storeIdMap(plat);
+  const stores2=[...new Set(ids.map(id=>map[id]).filter(Boolean))];
+  if(!stores2.length){toast('没有识别到有效门店');return}
+  const d={platform:plat,title,due_date:$('tbDue').value||null,assignee:$('tbAssignee').value.trim()||me.name,status:'待办',note:$('tbNote').value.trim()};
+  if(!confirm(`将为 ${stores2.length} 家店各生成一条待办：\n${stores2.slice(0,6).map(x=>x.replace('芋圆壹号','')).join('、')}${stores2.length>6?'…':''}\n\n事项：${title}\n确认？`))return;
+  let ok=0,fail=0;const madeRows=[];
+  try{
+    for(const st of stores2){
+      try{const [row]=await api('wy_todos',{method:'POST',body:JSON.stringify({...d,store_name:st})});if(row&&row.id)madeRows.push(row);ok++}
+      catch(e){fail++}
+    }
+    if(madeRows.length)pushUndo(`批量建${ok}条待办`,madeRows.map(r=>opDelete('wy_todos',r.id)),madeRows.map(r=>opInsert('wy_todos',r)));
+    closeModal();await refreshActionsTodos();toast(`批量建待办完成：${ok}条${fail?'，失败'+fail:''}（可 Ctrl+Z 撤销）`);
+  }catch(e){toast('批量失败：'+e.message.slice(0,120))}
+}
+
+// 门店选项（括号归一化去重，全角/半角视为同一店）；保留首次出现的写法
+function dedupStores(){const m=new Map();stores.filter(visible).forEach(s=>{const k=normStore(s.store_name);if(!m.has(k))m.set(k,s.store_name)});return [...m.values()].sort()}
+function storeOptions(sel,withEmpty){return (withEmpty?'<option value="">选择门店</option>':'')+dedupStores().map(n=>`<option ${sel===n||normStore(sel)===normStore(n)?'selected':''}>${esc(n)}</option>`).join('')}
+// 通用：可搜索门店下拉（搜索框 + select），searchId/selId 成对
+function storeSearchRow(selId,selected,withEmpty){
+  const sid=selId+'Search';
+  return `<div class="row store-search-row"><label>门店</label><div style="flex:1"><input type="text" id="${sid}" placeholder="🔍 输入店名搜索…" oninput="filterStoreOpts('${sid}','${selId}')" style="width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:6px;font-size:12px;margin-bottom:4px"><select id="${selId}" style="width:100%">${storeOptions(selected,withEmpty)}</select></div></div>`;
+}
+function filterStoreOpts(searchId,selId){
+  const kw=($(searchId).value||'').trim(),sel=$(selId),cur=sel.value;
+  const all=dedupStores();
+  const list=all.filter(n=>!kw||normStore(n).includes(normStore(kw)));
+  const withEmpty=[...sel.options].some(o=>o.value==='');
+  sel.innerHTML=(withEmpty?'<option value="">选择门店</option>':'')+list.map(n=>`<option ${normStore(cur)===normStore(n)?'selected':''}>${esc(n)}</option>`).join('');
+  if(cur&&list.some(n=>normStore(n)===normStore(cur)))sel.value=list.find(n=>normStore(n)===normStore(cur));
+}
+function openModal(html){
+  $('modalBox').innerHTML=html;$('modal').classList.remove('hidden');
+  // 主按钮点击后立即禁用，防止重复提交（保存函数内部会 closeModal 重建，下次打开自动恢复）
+  const primary=$('modalBox').querySelector('.acts .btn.primary');
+  if(primary)primary.addEventListener('click',()=>{
+    setTimeout(()=>{primary.disabled=true;primary.textContent='处理中…';
+      // 若中途是 confirm 取消而非真保存，1.2s 后自动恢复可点
+      setTimeout(()=>{if(primary.isConnected&&primary.disabled){primary.disabled=false;primary.textContent='保存'}},1200);
+    },0);
+  });
+  setTimeout(()=>{const f=$('modalBox').querySelector('input,select,textarea');if(f)f.focus()},0);
+}
+function closeModal(){$('modal').classList.add('hidden')}
+$('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal()});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=$('drillMask');if(d&&d.style.display!=='none'){d.style.display='none';return}if(!$('modal').classList.contains('hidden'))closeModal()});
+
+$('batchImport').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能批量导入');return}openBatchModal()};
+$('addAction').onclick=()=>{
+  openModal(`<h2>记一条门店动作</h2>
+    <div class="row"><label>日期</label><input type="date" id="mDate" value="${today()}"></div>
+    ${storeSearchRow('mStore','',true)}
+    <div class="row"><label>平台</label><select id="mPlat"><option>美团</option><option>闪购</option></select></div>
+    <div class="row"><label>动作类型</label><select id="mType">${ACT_TYPES.map(x=>`<option>${x}</option>`).join('')}</select></div>
+    <div class="row"><label>具体内容</label><textarea id="mContent" placeholder="如：给该店配置满25减4活动，替换原满30减5"></textarea></div>
+    <div class="row"><label>执行人</label><input id="mActor" value="${esc(me.name)}"></div>
+    <div class="row"><label>结果备注</label><textarea id="mResult"></textarea></div>
+    <div class="muted" style="font-size:11px;margin:6px 0">提示：这是「已完成动作」记录。需要后续跟进的事，请到「待办跟进」里单独记一条，完成后会自动回到这里。</div>
+    <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveAction()">保存</button></div>`);
+};
+async function saveAction(){
+  const d={act_date:$('mDate').value,store_name:$('mStore').value,platform:$('mPlat').value,act_type:$('mType').value,content:$('mContent').value.trim(),actor:$('mActor').value.trim(),status:'已完成',result:$('mResult').value.trim()};
+  if(!d.store_name||!d.content){toast('门店和内容必填');return}
+  try{
+    const [row]=await api('wy_actions',{method:'POST',body:JSON.stringify(d)});
+    try{await api('wy_logs',{method:'POST',body:JSON.stringify({table_name:'wy_actions',row_id:row.id,actor:me.name,action:'insert',detail:d.act_type+':'+d.content.slice(0,50)})})}catch(e){}
+    pushUndo('记动作·'+d.store_name.replace('芋圆壹号',''),[opDelete('wy_actions',row.id)],[opInsert('wy_actions',row)]);
+    closeModal();await refreshActionsTodos();toast('已保存（可 Ctrl+Z 撤销）');
+  }catch(e){toast('保存失败：'+e.message.slice(0,120))}
+}
+function editAction(id){
+  const a=acts.find(x=>x.id===id);if(!a)return;
+  openModal(`<h2>编辑动作</h2>
+    <div class="row"><label>日期</label><input type="date" id="eDate" value="${esc(a.act_date)}"></div>
+    ${storeSearchRow('eStore',a.store_name,false)}
+    <div class="row"><label>平台</label><select id="ePlat"><option ${a.platform==='美团'?'selected':''}>美团</option><option ${a.platform==='闪购'?'selected':''}>闪购</option></select></div>
+    <div class="row"><label>动作类型</label><select id="eType">${ACT_TYPES.map(x=>`<option ${a.act_type===x?'selected':''}>${x}</option>`).join('')}</select></div>
+    <div class="row"><label>具体内容</label><textarea id="eContent">${esc(a.content)}</textarea></div>
+    <div class="row"><label>执行人</label><input id="eActor" value="${esc(a.actor)}"></div>
+    <div class="row"><label>跟进日期</label><input type="date" id="eFollow" value="${esc(a.follow_date||'')}"></div>
+    <div class="row"><label>状态</label><select id="eStatus">${[...new Set([...ACT_STATUS,a.status])].map(x=>`<option ${a.status===x?'selected':''}>${x}</option>`).join('')}</select></div>
+    <div class="row"><label>结果备注</label><textarea id="eResult">${esc(a.result||'')}</textarea></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveEdit(${id})">保存</button></div>`);
+}
+async function saveEdit(id){
+  const d={act_date:$('eDate').value,store_name:$('eStore').value,platform:$('ePlat').value,act_type:$('eType').value,content:$('eContent').value.trim(),actor:$('eActor').value.trim(),follow_date:$('eFollow').value||null,status:$('eStatus').value,result:$('eResult').value.trim()};
+  const old=acts.find(x=>x.id===id)||{};
+  const before={};Object.keys(d).forEach(k=>before[k]=old[k]);  // 旧值快照（只记录本次涉及的字段）
+  try{await api('wy_actions?id=eq.'+id,{method:'PATCH',body:JSON.stringify(d)});try{await api('wy_logs',{method:'POST',body:JSON.stringify({table_name:'wy_actions',row_id:id,actor:me.name,action:'update',detail:d.status})});}catch(e){}
+    pushUndo('编辑动作·'+(d.store_name||'').replace('芋圆壹号',''),[opPatch('wy_actions',id,before)],[opPatch('wy_actions',id,d)]);
+    closeModal();await refreshActionsTodos();toast('已更新（可 Ctrl+Z 撤销）')}
+  catch(e){toast('更新失败：'+e.message.slice(0,120))}
+}
+async function delAction(id){
+  const a=acts.find(x=>x.id===id);if(!a)return;
+  const who=a.actor&&a.actor!==me.name?`（${a.actor} 记的）`:'';
+  if(!confirm(`确定删除这条动作？\n\n${a.act_date||''} · ${a.store_name||''} · ${a.act_type||''} ${who}\n${String(a.content||'').slice(0,60)}\n\n删除后可用 Ctrl+Z 撤销恢复。`))return;
+  try{
+    await api('wy_actions?id=eq.'+id,{method:'DELETE'});
+    try{await api('wy_logs',{method:'POST',body:JSON.stringify({table_name:'wy_actions',row_id:id,actor:me.name,action:'delete',detail:a.act_type+':'+a.store_name+':'+String(a.content||'').slice(0,40)})})}catch(e){}
+    pushUndo('删除动作·'+(a.store_name||'').replace('芋圆壹号',''),[opInsert('wy_actions',a)],[opDelete('wy_actions',id)]);
+    await refreshActionsTodos();toast('已删除（可 Ctrl+Z 撤销）');
+  }catch(e){toast('删除失败：'+e.message.slice(0,120))}
+}
+
+$('batchTodo').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能批量导入');return}openBatchTodoModal()};
+$('addTodo').onclick=()=>{
+  openModal(`<h2>新建待办</h2>
+    ${storeSearchRow('qStore','',true)}
+    <div class="row"><label>平台</label><select id="qPlat"><option>美团</option><option>闪购</option></select></div>
+    <div class="row"><label>事项</label><input id="qTitle" placeholder="如：看满减活动上线后7天单量"></div>
+    <div class="row"><label>截止日</label><input type="date" id="qDue" value="${today()}"></div>
+    <div class="row"><label>责任人</label><input id="qAssignee" value="${esc(me.name)}"></div>
+    <div class="row"><label>备注</label><textarea id="qNote"></textarea></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveTodo()">保存</button></div>`);
+};
+async function saveTodo(){
+  const d={store_name:$('qStore').value,platform:$('qPlat').value,title:$('qTitle').value.trim(),due_date:$('qDue').value||null,assignee:$('qAssignee').value.trim(),status:'待办',note:$('qNote').value.trim()};
+  if(!d.store_name||!d.title){toast('门店和事项必填');return}
+  try{const [row]=await api('wy_todos',{method:'POST',body:JSON.stringify(d)});
+    pushUndo('新建待办·'+d.store_name.replace('芋圆壹号',''),[opDelete('wy_todos',row.id)],[opInsert('wy_todos',row)]);
+    closeModal();await refreshActionsTodos();toast('已保存（可 Ctrl+Z 撤销）')}
+  catch(e){toast('保存失败：'+e.message.slice(0,120))}
+}
+async function setTodoStatus(id,status){
+  const t=todos.find(x=>x.id===id);if(!t)return;
+  const prevStatus=t.status,prevActionId=t.action_id||null,prevUpdated=t.updated_at||null;
+  if(prevStatus===status){toast('状态没变化');return}
+  const now=new Date().toISOString();
+  try{
+    await api('wy_todos?id=eq.'+id,{method:'PATCH',body:JSON.stringify({status,updated_at:now})});
+    const undoOps=[opPatch('wy_todos',id,{status:prevStatus,updated_at:prevUpdated})];
+    const redoOps=[opPatch('wy_todos',id,{status,updated_at:now})];
+    // 联动：待办标记「已完成」时，自动在门店动作里记一条已完成动作（独立待办才记，从动作派生的不重复）
+    if(status==='已完成'&&prevStatus!=='已完成'&&!t.action_id){
+      try{
+        const [row]=await api('wy_actions',{method:'POST',body:JSON.stringify({
+          act_date:today(),store_name:t.store_name,platform:t.platform||'美团',
+          act_type:'其他',content:'【待办完成】'+t.title+(t.note?'｜'+t.note:''),
+          actor:t.assignee||me.name,follow_date:null,status:'已完成',result:'由待办跟进完成后自动记录'
+        })});
+        // 回填 action_id，防止重复点击状态时再记一条
+        await api('wy_todos?id=eq.'+id,{method:'PATCH',body:JSON.stringify({action_id:row.id})});
+        // 撤销顺序关键：先断开 action_id 外键+状态回退(合并成1次patch)，再删联动动作，否则 cascade 会把待办一起删掉
+        undoOps[0]=opPatch('wy_todos',id,{status:prevStatus,updated_at:prevUpdated,action_id:prevActionId});
+        undoOps.push(opDelete('wy_actions',row.id));
+        // 重做：先恢复联动动作，再回填 action_id + 状态前进(合并)，外键顺序不能反
+        redoOps.unshift(opInsert('wy_actions',row));
+        redoOps[1]=opPatch('wy_todos',id,{status,updated_at:now,action_id:row.id});
+        try{await api('wy_logs',{method:'POST',body:JSON.stringify({table_name:'wy_actions',row_id:row.id,actor:me.name,action:'insert',detail:'待办完成联动: '+String(t.title).slice(0,40)})})}catch(e){}
+      }catch(e){}
+    }
+    // 反向联动：从「已完成」改回其它状态时，删掉联动自动记的那条动作 + 清空关联
+    if(prevStatus==='已完成'&&status!=='已完成'&&prevActionId){
+      const linked=acts.find(a=>a.id===prevActionId);
+      // 先断开外键，再删动作（避免 cascade 误伤待办）
+      await api('wy_todos?id=eq.'+id,{method:'PATCH',body:JSON.stringify({action_id:null})});
+      await api('wy_actions?id=eq.'+prevActionId,{method:'DELETE'});
+      undoOps[0]=opPatch('wy_todos',id,{status:prevStatus,updated_at:prevUpdated,action_id:prevActionId});
+      undoOps.unshift(linked?opInsert('wy_actions',linked):opDelete('wy_actions',prevActionId));
+      redoOps.push(opDelete('wy_actions',prevActionId),opPatch('wy_todos',id,{action_id:null}));
+    }
+    pushUndo('待办状态→'+status+'·'+(t.title||'').slice(0,12),undoOps,redoOps);
+    await refreshActionsTodos();toast('状态已更新（可 Ctrl+Z 撤销）');
+  }catch(e){toast('更新失败：'+e.message.slice(0,100))}
+}
+async function delTodo(id){
+  const x=todos.find(t=>t.id===id);
+  if(!confirm(`确定删除这条待办？\n\n${x?(x.due_date+' 截止 · '+x.store_name+' · '+x.title):''}\n\n删除后可用 Ctrl+Z 撤销恢复。`))return;
+  try{
+    const linkedId=x&&x.action_id?x.action_id:null;
+    const linked=linkedId?acts.find(a=>a.id===linkedId):null;
+    // 有关联动作：先断开外键，避免删动作时 cascade 影响；然后删待办 + 删联动动作
+    if(linkedId)await api('wy_todos?id=eq.'+id,{method:'PATCH',body:JSON.stringify({action_id:null})});
+    await api('wy_todos?id=eq.'+id,{method:'DELETE'});
+    if(linkedId)await api('wy_actions?id=eq.'+linkedId,{method:'DELETE'});
+    if(x){
+      const undoOps=[];
+      if(linked)undoOps.push(opInsert('wy_actions',linked));
+      undoOps.push(opInsert('wy_todos',x));  // x 的 action_id 仍指向 linked，恢复后关联自动接回
+      const redoOps=[];
+      if(linkedId)redoOps.push(opDelete('wy_todos',id),opDelete('wy_actions',linkedId));
+      else redoOps.push(opDelete('wy_todos',id));
+      pushUndo('删除待办·'+(x.store_name||'').replace('芋圆壹号',''),undoOps,redoOps);
+    }
+    await refreshActionsTodos();toast('已删除（可 Ctrl+Z 撤销）')}
+  catch(e){toast('删除失败：'+e.message.slice(0,100))}
+}
+
+$('loginBtn').onclick=login;
+['loginName','loginPass'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')login()}));
+$('logout').onclick=()=>{me=null;acts=todos=stores=[];$('app').classList.add('hidden');$('login').classList.remove('hidden');$('loginErr').textContent=''};
+document.querySelectorAll('header nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('header nav button').forEach(x=>x.classList.remove('on'));
+  document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');$('view-'+b.dataset.view).classList.add('on');
+  if(b.dataset.view==='diagMt'||b.dataset.view==='diagSg'){const p=b.dataset.view==='diagMt'?'美团':'闪购';initDiag(p);renderDiag(p)}
+});
+['fDate','fStatus','fSearch'].forEach(id=>$(id).addEventListener('input',()=>{sel.action.clear();renderActions()}));
+$('fPlatform').addEventListener('change',()=>{renderFilters();sel.action.clear();renderActions()});
+['tStatus','tAssignee'].forEach(id=>$(id).addEventListener('change',()=>{sel.todo.clear();renderTodos()}));
+$('upMt').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能上传数据');return}$('fileMt').click()};
+$('upSg').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能上传数据');return}$('fileSg').click()};
+let uploading=false;
+$('fileMt').onchange=e=>{if(e.target.files[0]&&!uploading){uploading=true;uploadRaw(e.target.files[0],'美团').finally(()=>uploading=false)}e.target.value=''};
+$('fileSg').onchange=e=>{if(e.target.files[0]&&!uploading){uploading=true;uploadRaw(e.target.files[0],'闪购').finally(()=>uploading=false)}e.target.value=''};
+document.querySelectorAll('.ptab').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.ptab').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');
+  if(b.dataset.view==='summary'){
+    $('detailView').style.display='none';$('summaryView').style.display='block';
+    // 初始化汇总门店多选 + 日期默认
+    renderFilters();
+    if(!$('smStart').value){const all=[...new Set(rawData.map(r=>r.data_date))].sort().reverse();if(all.length){$('smStart').value=all[all.length-1];$('smEnd').value=all[0]}}
+    multiStoreCfg.summary.all=msAllStores();msRender('summary');renderSummary();
+    return;
+  }
+  $('summaryView').style.display='none';$('detailView').style.display='block';
+  curPlat=b.dataset.plat;
+  selStores=new Set();sortState={metric:'',dir:'desc'};colFilter={};
+  loadRawMeta();renderBoard();  // 切平台后刷新日期范围/门店列表，避免日期不在新平台数据范围内
+});
+$('addStore').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能改门店档案');return}openModal(storeForm(null))};
+$('downloadTpl').onclick=downloadTemplate;
+$('importStores').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能导入门店');return}$('storeCsvFile').click()};
+$('storeCsvFile').onchange=e=>{if(e.target.files[0])importStoresCSV(e.target.files[0]);e.target.value=''};
+// 恢复「选整周自动切周环比」开关状态
+if($('autoPeriodOnWeek'))$('autoPeriodOnWeek').checked=autoPeriodOnWeek;
+</script>
+</body>
+</html>
