@@ -569,7 +569,6 @@ async function loadAll(){
       if(part.length<1000)break;
     }
     rawData=allRows;
-    _storeIdMap=null;  // 原始数据变了，重建门店ID映射
     // 分析快照表可能未建，单独容错，不影响其他模块
     boardSnap={};
     try{
@@ -1208,20 +1207,24 @@ async function uploadRaw(file,plat){
 function toggleMsStore(){const d=$('ms-store-dropdown');d.style.display=d.style.display==='block'?'none':'block'}
 function setMsStoreAll(v){selStores=v?new Set(allStoresRaw()):new Set();syncMs();renderBoard()}
 function allStoresRaw(){return[...new Set(rawData.filter(r=>r.platform===curPlat).map(r=>r.store_name))].sort()}
-// 门店ID映射：从原始数据 fields 提取，按「平台|店名」索引（美团=门店id，闪购=门店编号）
-let _storeIdMap=null;
+// 门店ID映射：从原始数据 fields 提取，按「平台|归一化店名」索引（美团=门店id，闪购=门店编号）
+// 不缓存：rawData 异步加载，缓存可能在数据就绪前被写成空；1920行实时遍历代价可忽略
 function storeIdMap(){
-  if(_storeIdMap)return _storeIdMap;
   const m={};
   for(const r of rawData){
     let f=r.fields;if(typeof f==='string'){try{f=JSON.parse(f)}catch(e){continue}}
     if(!f)continue;
-    const id=String(f['门店id']||f['门店编号']||f['门店ID']||'').trim();
-    if(id)m[r.platform+'|'+r.store_name]=id;
+    let id=String(f['门店id']||f['门店编号']||f['门店ID']||'').trim();
+    if(!id)for(const k of Object.keys(f))if(/门店(编号|id|ID)$/i.test(k)&&String(f[k]).trim()){id=String(f[k]).trim();break}
+    if(id)m[r.platform+'|'+normStore(r.store_name)]=id;
   }
-  _storeIdMap=m;return m;
+  return m;
 }
-function storeIdOf(platform,storeName){return storeIdMap()[platform+'|'+storeName]||''}
+function storeIdOf(platform,storeName){
+  if(!rawData.length)return '';
+  const map=storeIdMap(),k=platform+'|'+normStore(storeName);
+  return map[k]||'';
+}
 function updateMsTrigger(){
   const trigger=$('ms-store-trigger'),label=$('ms-store-label');
   if(label)label.textContent=selStores.size?`已选 ${selStores.size} 家门店`:'全部门店';
