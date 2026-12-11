@@ -516,6 +516,7 @@ const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 const today = () => new Date().toLocaleDateString('sv-SE');
 
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}
+function errmsg(e){let m=(e&&e.message)||String(e||'');try{const j=JSON.parse(m);if(j.message)m=j.message}catch(_){}if(/23514|check_violation|violates check constraint/i.test(m))return '这个值系统不允许，请刷新页面后重试';return m.slice(0,120)}
 function hd(){return {'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json','x-wy-token':me?(me.token||''):'','Prefer':'return=representation'}}
 
 async function api(table,opts={}){
@@ -2253,7 +2254,7 @@ function renderTodos(){
     <td style="${late?'color:var(--red);font-weight:600':''}">${esc(x.due_date||'-')}${late?' ⚠':''}</td>
     <td>${esc(x.store_name)} ${x.platform?`<span class="badge gray">${esc(x.platform)}</span>`:''}</td>
     <td>${esc(x.title)}</td><td>${esc(x.assignee)}</td>
-    <td><select onchange="setTodoStatus(${x.id},this.value)" style="padding:3px 6px;font-size:12px">${STATUSES.map(s=>`<option ${x.status===s?'selected':''}>${s}</option>`).join('')}</select></td>
+    <td><select onchange="setTodoStatus(${x.id},this.value)" style="padding:3px 6px;font-size:12px">${[...new Set([x.status,...TODO_STATUS])].filter(Boolean).map(s=>`<option ${x.status===s?'selected':''}>${s}</option>`).join('')}</select></td>
     <td>${esc(x.note||'')}</td><td><button class="btn danger" style="padding:3px 8px" onclick="delTodo(${x.id})">删</button></td></tr>`
   }).join(''):'<tr><td colspan="8" class="empty">暂无待办</td></tr>';
   syncBulkBar('todo',rows);
@@ -2502,7 +2503,7 @@ async function saveEdit(id){
   try{await api('wy_actions?id=eq.'+id,{method:'PATCH',body:JSON.stringify(d)});try{await api('wy_logs',{method:'POST',body:JSON.stringify({table_name:'wy_actions',row_id:id,actor:me.name,action:'update',detail:d.status})});}catch(e){}
     pushUndo('编辑动作·'+(d.store_name||'').replace('芋圆壹号',''),[opPatch('wy_actions',id,before)],[opPatch('wy_actions',id,d)]);
     closeModal();await refreshActionsTodos();toast('已更新（可 Ctrl+Z 撤销）')}
-  catch(e){toast('更新失败：'+e.message.slice(0,120))}
+  catch(e){toast('更新失败：'+errmsg(e))}
 }
 async function delAction(id){
   const a=acts.find(x=>x.id===id);if(!a)return;
@@ -2575,7 +2576,7 @@ async function setTodoStatus(id,status){
     }
     pushUndo('待办状态→'+status+'·'+(t.title||'').slice(0,12),undoOps,redoOps);
     await refreshActionsTodos();toast('状态已更新（可 Ctrl+Z 撤销）');
-  }catch(e){toast('更新失败：'+e.message.slice(0,100))}
+  }catch(e){toast('更新失败：'+errmsg(e))}
 }
 async function delTodo(id){
   const x=todos.find(t=>t.id===id);
