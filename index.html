@@ -2376,11 +2376,20 @@ function storeIdMap(plat){
   }
   return map;
 }
+function storeIdMapAuto(){ // 合并两平台：id -> {name,plat}，供批量导入自动识别
+  const out={};
+  for(const plat of ['美团','闪购']){
+    const m=storeIdMap(plat);
+    for(const id of Object.keys(m)){if(!out[id])out[id]={name:m[id],plat};
+      else if(out[id].plat!==plat)out[id].conflict=true;}  // 极端情况同ID跨平台的标记
+  }
+  return out;
+}
 function openBatchModal(){
   const idfMt=Object.keys(storeIdMap('美团')).length, idfSg=Object.keys(storeIdMap('闪购')).length;
   openModal(`<h2>批量导入门店ID · 记动作</h2>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">粘贴门店ID（一行一个，支持从 Excel 复制一列）。系统按ID自动识别门店，统一填写一条动作，批量生成每条门店动作。</div>
-    <div class="row"><label>平台</label><select id="bPlat" onchange="previewBatch()"><option value="美团">美团（${idfMt}个ID）</option><option value="闪购">淘宝闪购（${idfSg}个ID）</option></select></div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">粘贴门店ID（一行一个，支持从 Excel 复制一列）。默认自动识别每个ID所属平台，美团/闪购可混着粘；也可手动指定平台。</div>
+    <div class="row"><label>平台</label><select id="bPlat" onchange="previewBatch()"><option value="auto">自动识别（美团+闪购）</option><option value="美团">仅美团（${idfMt}个ID）</option><option value="闪购">仅淘宝闪购（${idfSg}个ID）</option></select></div>
     <div class="row"><label>门店ID</label><textarea id="bIds" rows="6" placeholder="每行一个ID，如：\n30448195\n33850593" oninput="previewBatch()"></textarea></div>
     <div id="bPreview" style="font-size:12px;margin:8px 0;padding:8px;background:#f8fafc;border-radius:6px;min-height:30px">等待输入门店ID…</div>
     <div class="row"><label>日期</label><input type="date" id="bDate" value="${today()}"></div>
@@ -2389,29 +2398,41 @@ function openBatchModal(){
     <div class="row"><label>执行人</label><input id="bActor" value="${esc(me.name)}"></div>
     <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveBatch()">批量保存</button></div>`);
 }
+function batchResolve(sel,ids){ // 返回 [{id,name,plat}]，sel='auto' 时跨两平台
+  const map=sel==='auto'?storeIdMapAuto():null, single=sel==='auto'?null:storeIdMap(sel);
+  return ids.map(id=>{
+    const v=sel==='auto'?map[id]:single[id];
+    return v?{id,name:typeof v==='string'?v:v.name,plat:sel==='auto'?v.plat:sel}:null;
+  });
+}
+function batchPreviewHtml(sel,ids){
+  const box=ids.length?batchResolve(sel,ids):[];
+  const ok=box.filter(Boolean),bad=ids.filter((id,i)=>!box[i]);
+  if(!ids.length)return '等待输入门店ID…';
+  const platTag=p=>`<span style="color:${p==='美团'?'#b45309':'#2563eb'};font-size:10px">[${p==='美团'?'美团':'闪购'}]</span>`;
+  return `<b>识别结果：</b>${ok.length}/${ids.length} 匹配　${bad.length?`<span style="color:#dc2626">未识别：${bad.slice(0,5).join(', ')}${bad.length>5?'…':''}</span>`:''}<br><span style="color:#374151">${ok.slice(0,8).map(x=>esc(x.name.replace('芋圆壹号',''))+(sel==='auto'?platTag(x.plat):'')).join('、')}${ok.length>8?' …':''}</span>`;
+}
 function previewBatch(){
   const plat=$('bPlat').value, ids=($('bIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
-  const map=storeIdMap(plat);
-  const ok=ids.filter(id=>map[id]), bad=ids.filter(id=>!map[id]);
-  const box=$('bPreview');
-  if(!ids.length){box.innerHTML='等待输入门店ID…';return}
-  box.innerHTML=`<b>识别结果：</b>${ok.length}/${ids.length} 匹配　${bad.length?`<span style="color:#dc2626">未识别：${bad.slice(0,5).join(', ')}${bad.length>5?'…':''}</span>`:''}<br><span style="color:#374151">${ok.slice(0,8).map(id=>esc(map[id].replace('芋圆壹号',''))).join('、')}${ok.length>8?' …':''}</span>`;
+  $('bPreview').innerHTML=batchPreviewHtml(plat,ids);
 }
 async function saveBatch(){
-  const plat=$('bPlat').value, ids=($('bIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  const sel=$('bPlat').value, ids=($('bIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
   const content=$('bContent').value.trim();
   if(!ids.length||!content){toast('门店ID和内容必填');return}
-  const map=storeIdMap(plat);
-  const stores2=[...new Set(ids.map(id=>map[id]).filter(Boolean))];
-  if(!stores2.length){toast('没有识别到有效门店');return}
-  const d={act_date:$('bDate').value,platform:plat,act_type:$('bType').value,content,actor:$('bActor').value.trim()||me.name,status:'已完成'};
-  if(!confirm(`将为 ${stores2.length} 家店各生成一条动作：\n${stores2.slice(0,6).map(x=>x.replace('芋圆壹号','')).join('、')}${stores2.length>6?'…':''}\n\n动作：${d.act_type} - ${content.slice(0,40)}\n确认？`))return;
+  const resolved=batchResolve(sel,ids).filter(Boolean);
+  // 同名店+同平台去重（跨平台同名视为两条，如厦门华大店美团+闪购）
+  const seen=new Set(),recs=[];
+  for(const x of resolved){const k=x.plat+'|'+x.name;if(!seen.has(k)){seen.add(k);recs.push(x)}}
+  if(!recs.length){toast('没有识别到有效门店');return}
+  const d={act_date:$('bDate').value,act_type:$('bType').value,content,actor:$('bActor').value.trim()||me.name,status:'已完成'};
+  if(!confirm(`将为 ${recs.length} 家店各生成一条动作：\n${recs.slice(0,6).map(x=>x.name.replace('芋圆壹号','')+'('+x.plat+')').join('、')}${recs.length>6?'…':''}\n\n动作：${d.act_type} - ${content.slice(0,40)}\n确认？`))return;
   let ok=0,fail=0;const logRows=[],madeRows=[];
   bulkBusy=true;
   try{
-    for(const st of stores2){
+    for(const x of recs){
       try{
-        const [row]=await api('wy_actions',{method:'POST',body:JSON.stringify({...d,store_name:st})});
+        const [row]=await api('wy_actions',{method:'POST',body:JSON.stringify({...d,platform:x.plat,store_name:x.name})});
         if(row&&row.id){madeRows.push(row);logRows.push({table_name:'wy_actions',row_id:row.id,actor:me.name,action:'insert',detail:'批量导入 '+d.act_type+':'+content.slice(0,40)})}
         ok++;
       }catch(e){fail++}
@@ -2428,8 +2449,8 @@ async function saveBatch(){
 function openBatchTodoModal(){
   const idfMt=Object.keys(storeIdMap('美团')).length, idfSg=Object.keys(storeIdMap('闪购')).length;
   openModal(`<h2>批量导入门店ID · 建待办</h2>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">粘贴门店ID（一行一个，支持从 Excel 复制一列）。系统按ID自动识别门店，统一填写一条待办，批量生成每条门店待办。</div>
-    <div class="row"><label>平台</label><select id="tbPlat" onchange="previewBatchTodo()"><option value="美团">美团（${idfMt}个ID）</option><option value="闪购">淘宝闪购（${idfSg}个ID）</option></select></div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">粘贴门店ID（一行一个，支持从 Excel 复制一列）。默认自动识别每个ID所属平台，美团/闪购可混着粘；也可手动指定平台。</div>
+    <div class="row"><label>平台</label><select id="tbPlat" onchange="previewBatchTodo()"><option value="auto">自动识别（美团+闪购）</option><option value="美团">仅美团（${idfMt}个ID）</option><option value="闪购">仅淘宝闪购（${idfSg}个ID）</option></select></div>
     <div class="row"><label>门店ID</label><textarea id="tbIds" rows="6" placeholder="每行一个ID，如：\n30448195\n33850593" oninput="previewBatchTodo()"></textarea></div>
     <div id="tbPreview" style="font-size:12px;margin:8px 0;padding:8px;background:#f8fafc;border-radius:6px;min-height:30px">等待输入门店ID…</div>
     <div class="row"><label>事项</label><input id="tbTitle" placeholder="如：核查满减活动配置"></div>
@@ -2440,25 +2461,22 @@ function openBatchTodoModal(){
 }
 function previewBatchTodo(){
   const plat=$('tbPlat').value, ids=($('tbIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
-  const map=storeIdMap(plat);
-  const ok=ids.filter(id=>map[id]), bad=ids.filter(id=>!map[id]);
-  const box=$('tbPreview');
-  if(!ids.length){box.innerHTML='等待输入门店ID…';return}
-  box.innerHTML=`<b>识别结果：</b>${ok.length}/${ids.length} 匹配　${bad.length?`<span style="color:#dc2626">未识别：${bad.slice(0,5).join(', ')}${bad.length>5?'…':''}</span>`:''}<br><span style="color:#374151">${ok.slice(0,8).map(id=>esc(map[id].replace('芋圆壹号',''))).join('、')}${ok.length>8?' …':''}</span>`;
+  $('tbPreview').innerHTML=batchPreviewHtml(plat,ids);
 }
 async function saveBatchTodo(){
-  const plat=$('tbPlat').value, ids=($('tbIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  const sel=$('tbPlat').value, ids=($('tbIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
   const title=$('tbTitle').value.trim();
   if(!ids.length||!title){toast('门店ID和事项必填');return}
-  const map=storeIdMap(plat);
-  const stores2=[...new Set(ids.map(id=>map[id]).filter(Boolean))];
-  if(!stores2.length){toast('没有识别到有效门店');return}
-  const d={platform:plat,title,due_date:$('tbDue').value||null,assignee:$('tbAssignee').value.trim()||me.name,status:'待办',note:$('tbNote').value.trim()};
-  if(!confirm(`将为 ${stores2.length} 家店各生成一条待办：\n${stores2.slice(0,6).map(x=>x.replace('芋圆壹号','')).join('、')}${stores2.length>6?'…':''}\n\n事项：${title}\n确认？`))return;
+  const resolved=batchResolve(sel,ids).filter(Boolean);
+  const seen=new Set(),recs=[];
+  for(const x of resolved){const k=x.plat+'|'+x.name;if(!seen.has(k)){seen.add(k);recs.push(x)}}
+  if(!recs.length){toast('没有识别到有效门店');return}
+  const d={title,due_date:$('tbDue').value||null,assignee:$('tbAssignee').value.trim()||me.name,status:'待办',note:$('tbNote').value.trim()};
+  if(!confirm(`将为 ${recs.length} 家店各生成一条待办：\n${recs.slice(0,6).map(x=>x.name.replace('芋圆壹号','')+'('+x.plat+')').join('、')}${recs.length>6?'…':''}\n\n事项：${title}\n确认？`))return;
   let ok=0,fail=0;const madeRows=[];
   try{
-    for(const st of stores2){
-      try{const [row]=await api('wy_todos',{method:'POST',body:JSON.stringify({...d,store_name:st})});if(row&&row.id)madeRows.push(row);ok++}
+    for(const x of recs){
+      try{const [row]=await api('wy_todos',{method:'POST',body:JSON.stringify({...d,platform:x.plat,store_name:x.name})});if(row&&row.id)madeRows.push(row);ok++}
       catch(e){fail++}
     }
     if(madeRows.length)pushUndo(`批量建${ok}条待办`,madeRows.map(r=>opDelete('wy_todos',r.id)),madeRows.map(r=>opInsert('wy_todos',r)));
