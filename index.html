@@ -1306,6 +1306,13 @@ function smShift(dates,period){ // 本期日期按周期前移，返回对比日
 function smPct(cur,prev){if(prev==null||prev===0)return null;return cur/prev-1}
 function smFmt(v,isMoney){if(v==null)return '-';return isMoney?'¥'+v.toLocaleString('zh-CN',{maximumFractionDigits:0}):Math.round(v).toLocaleString('zh-CN')}
 function smMomHtml(p,isMoney){if(p==null)return '<span class="muted">-</span>';const cls=p>0?'up':(p<0?'down':'');return `<span class="${cls}" style="color:${p>0?'#16a34a':(p<0?'#dc2626':'#6b7280')};font-size:11px">${p>0?'+':''}${(p*100).toFixed(1)}%</span>`}
+function smDeltaHtml(c,pv,isMoney){ // 绝对值变化 = 本期 - 上期，与环比同源
+  if(!pv)return '<span class="muted">持平</span>';
+  const d=c-pv;const col=d>0?'#16a34a':(d<0?'#dc2626':'#6b7280');
+  const sign=d>0?'+':(d<0?'-':'');
+  const v=isMoney?('¥'+Math.round(Math.abs(d)).toLocaleString('zh-CN')):Math.round(Math.abs(d)).toLocaleString('zh-CN');
+  return `<span style="color:${col}">${sign}${v}</span>`;
+}
 function smPreset(p){
   const all=[...new Set(rawData.map(r=>r.data_date))].sort().reverse();if(!all.length){toast('还没有数据');return}
   const latest=parseD(all[0]);let lo,hi=all[0];
@@ -1321,19 +1328,26 @@ function renderSummary(){
   const box=$('summaryContent');if(!box)return;
   const dates=smDates(),period=$('smPeriod').value,prevDates=smShift(dates,period);
   if(!dates.length){box.innerHTML='<div class="empty" style="padding:30px">该范围没有数据</div>';return}
-  // 平台对比表（截图3形式）：两个平台各算 收入/有效订单 + 环比
-  let html='<div class="card" style="margin-bottom:14px"><div style="font-weight:600;font-size:14px;margin-bottom:10px">平台对比 <span style="font-size:11px;color:var(--muted);font-weight:400">本期 '+dates[0]+' ~ '+dates[dates.length-1]+'（'+dates.length+'天）· '+period+'环比</span></div>';
-  html+='<table class="mod-table" style="width:100%"><thead><tr><th style="text-align:left">指标</th>';
-  SM_PLATS.forEach(p=>html+=`<th style="text-align:right;color:${p.color}">${p.label}</th>`);
-  html+='<th style="text-align:right">合计</th></tr></thead><tbody>';
-  [['有效订单','order',false],['收入（实收）','money',true]].forEach(([label,metric,isMoney])=>{
-    html+=`<tr><td style="text-align:left;font-weight:600">${label}</td>`;
-    let totalCur=0,totalPrev=0;
-    SM_PLATS.forEach(p=>{const c=smVal(p.key,dates,metric),pv=smVal(p.key,prevDates,metric);totalCur+=c;totalPrev+=pv;html+=`<td style="text-align:right">${smFmt(c,isMoney)}<br>${smMomHtml(smPct(c,pv),isMoney)}</td>`});
-    // 合计环比 = 两平台合计本期 vs 两平台合计上期（不是各平台环比的简单平均）
-    html+=`<td style="text-align:right;font-weight:600;background:#f8fafc">${smFmt(totalCur,isMoney)}<br>${smMomHtml(smPct(totalCur,totalPrev),isMoney)}</td></tr>`;
+  // 平台对比：三张卡片（美团/淘宝闪购/合计），数字+环比+绝对值变化
+  let html='<div class="card" style="margin-bottom:14px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:12px"><span style="font-weight:600;font-size:14px">平台对比</span><span style="font-size:11px;color:var(--muted);font-weight:400">本期 '+dates[0]+' ~ '+dates[dates.length-1]+'（'+dates.length+'天）· '+period+'环比</span></div>';
+  html+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">';
+  const cards=[...SM_PLATS.map(p=>({label:p.label,keys:[p.key],color:p.color,tag:''})),{label:'合计',keys:SM_PLATS.map(p=>p.key),color:'#6366f1',tag:'两平台'}];
+  cards.forEach(card=>{
+    const featured=!!card.tag;
+    html+=`<div style="border:1px solid ${featured?'#c7d2fe':'var(--border)'};border-radius:12px;padding:14px 16px;${featured?'background:#f8faff':''}">`;
+    html+=`<div style="display:flex;align-items:center;gap:7px;margin-bottom:14px"><span style="width:8px;height:8px;border-radius:50%;background:${card.color};display:inline-block"></span><span style="font-size:13px;font-weight:600">${card.label}</span>${card.tag?`<span style="font-size:11px;color:#6366f1;background:#eef2ff;padding:1px 6px;border-radius:4px">${card.tag}</span>`:''}</div>`;
+    [['有效订单','order',false,'单'],['收入（实收）','money',true,'']].forEach(([label,metric,isMoney,unit],idx)=>{
+      const c=card.keys.reduce((a,k)=>a+smVal(k,dates,metric),0);
+      const pv=card.keys.reduce((a,k)=>a+smVal(k,prevDates,metric),0);
+      html+=`<div style="${idx?'margin-top:14px':''}">`;
+      html+=`<div style="font-size:12px;color:var(--muted);margin-bottom:2px">${label}</div>`;
+      html+=`<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:22px;font-weight:600;font-variant-numeric:tabular-nums">${smFmt(c,isMoney)}</span>${smMomHtml(smPct(c,pv),isMoney)}</div>`;
+      html+=`<div style="font-size:11px;color:var(--muted);margin-top:3px">较上期 ${smDeltaHtml(c,pv,isMoney)}${unit?' '+unit:''}</div>`;
+      html+='</div>';
+    });
+    html+='</div>';
   });
-  html+='</tbody></table></div>';
+  html+='</div></div>';
   // 日期明细+趋势图（截图2形式）；按 smDetailTab 决定看合计/美团/闪购
   const plats=smDetailTab==='all'?['美团','闪购']:[smDetailTab];
   const tabLabel=smDetailTab==='all'?'合计':(smDetailTab==='美团'?'美团':'淘宝闪购');
