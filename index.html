@@ -150,6 +150,29 @@ td br{display:block;content:'';margin:1px 0}
 .toast.show{opacity:1}
 .filter-bar{display:flex;gap:8px;flex-wrap:wrap}
 .filter-bar select,.filter-bar input{font-size:12px;padding:6px 9px}
+/* 日期筛选：快捷面板 + 具体日期 */
+.df-wrap{position:relative}
+.df-trigger{padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;font-size:12px;min-width:120px;display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--text)}
+.df-trigger.has-val{background:#eef2ff;border-color:#a5b4fc;color:#4338ca;font-weight:600}
+.df-caret{color:#9ca3af;font-size:10px}
+.df-panel{display:none;position:absolute;top:100%;left:0;z-index:35;width:300px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.14);padding:12px}
+.df-quick{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.df-quick button{padding:4px 10px;border:1px solid var(--line);background:#fff;border-radius:14px;font-size:12px;cursor:pointer;color:#4b5563}
+.df-quick button:hover{border-color:#a5b4fc;color:#4338ca}
+.df-quick button.on{background:#eef2ff;border-color:#a5b4fc;color:#4338ca;font-weight:600}
+.df-range{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.df-range input[type=date]{flex:1;min-width:0;padding:5px 6px;font-size:12px}
+.df-hint{font-size:11px;color:var(--muted);margin-top:7px;line-height:1.45}
+.df-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+/* 动作分页 */
+.pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:14px;font-size:12px;color:var(--muted)}
+.pager button{padding:5px 10px;border:1px solid var(--line);background:#fff;border-radius:5px;font-size:12px;cursor:pointer;color:#4b5563}
+.pager button:hover:not(:disabled){border-color:var(--blue);color:var(--blue)}
+.pager button:disabled{opacity:.45;cursor:not-allowed}
+.pager button.cur{background:var(--blue);border-color:var(--blue);color:#fff}
+.pager select{padding:5px 8px;font-size:12px}
+.pager .pg-info{margin-right:auto}
+.pager .pg-gap{padding:0 2px}
 input[type=checkbox]{width:15px;height:15px;cursor:pointer;accent-color:var(--blue)}
 th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 .bulk-bar{background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 14px;margin-bottom:12px;display:flex;align-items:center;gap:12px;font-size:13px}
@@ -428,7 +451,21 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
           <button class="btn redo-btn" onclick="doRedo()" disabled title="重做 (Ctrl+Shift+Z)">↷ 重做</button>
           <div class="spacer"></div>
           <div class="filter-bar">
-            <select id="fDate"><option value="all">全部日期</option><option value="today">今天</option><option value="week">本周</option><option value="month">本月</option></select>
+            <div class="df-wrap" id="dfWrap">
+              <button type="button" class="df-trigger" id="dfTrigger" onclick="dfToggle()"><span id="dfLabel">全部日期</span><span class="df-caret">▼</span></button>
+              <div class="df-panel" id="dfPanel">
+                <div class="df-quick" id="dfQuick">
+                  <button type="button" data-p="all" class="on">全部</button>
+                  <button type="button" data-p="today">今天</button>
+                  <button type="button" data-p="yesterday">昨天</button>
+                  <button type="button" data-p="week">本周</button>
+                  <button type="button" data-p="month">本月</button>
+                </div>
+                <div class="df-range"><span>具体日期</span><input type="date" id="fDateFrom"><span>至</span><input type="date" id="fDateTo"></div>
+                <div class="df-hint">只填开始=当天及以后；只填结束=当天及以前；两个都填=区间。</div>
+                <div class="df-foot"><button type="button" onclick="dfClear()">清除</button><button type="button" class="btn primary" onclick="dfApply()">筛选</button></div>
+              </div>
+            </div>
             <span id="aMS-host"></span>
             <select id="fPlatform"><option value="all">全部平台</option><option>美团</option><option>闪购</option></select>
             <select id="fStatus"><option value="all">全部状态</option><option>已完成</option><option>已放弃</option><option>待跟进</option><option>进行中</option></select>
@@ -436,13 +473,15 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
           </div>
         </div>
         <div class="bulk-bar" id="actionBulk">
-          <input type="checkbox" id="actionAll" onchange="toggleAllSel('action',this.checked)" title="全选/取消当前筛选结果">
+          <input type="checkbox" id="actionAll" onchange="toggleAllSel('action',this.checked)" title="全选/取消当前页可操作行；跨页选择请逐页勾选或点“全选全部结果”">
           <span>批量：<b class="cnt" id="actionSelN">0</b> 条已选</span>
+          <button type="button" class="btn" id="actionSelAllFiltered" onclick="selectAllFiltered('action')" style="padding:4px 10px;font-size:12px">全选全部结果</button>
           <div class="spacer"></div>
           <button class="btn danger" id="actionDelBtn" disabled onclick="bulkDelete('action')">批量删除</button>
           <button class="btn" onclick="clearSel('action')">取消选择</button>
         </div>
         <table><thead><tr><th class="ck">选</th><th>日期</th><th>门店</th><th>平台</th><th>动作类型</th><th>具体内容</th><th>执行人</th><th>跟进日期</th><th>状态</th><th>结果备注</th><th></th></tr></thead><tbody id="actionBody"></tbody></table>
+        <div class="pager" id="actionPager"></div>
       </div>
     </div>
 
@@ -622,9 +661,16 @@ function renderAll(){renderActions();renderTodos();renderStores();renderFilters(
 // ===== 批量选择/删除（动作/待办/门店） =====
 const sel={action:new Set(),todo:new Set(),store:new Set()};
 function selectableIds(kind){
-  if(kind==='action')return filteredActions().filter(a=>!!me&&(me.role==='admin'||a.actor===me.name)).map(a=>a.id);
+  if(kind==='action')return actionPageRows.filter(a=>!!me&&(me.role==='admin'||a.actor===me.name)).map(a=>a.id);
   if(kind==='todo')return todos.filter(x=>visible(x.store_name)).map(x=>x.id);
   return stores.filter(s=>visible(s.store_name)&&me&&me.role==='admin').map(s=>s.id);
+}
+function selectAllFiltered(kind){
+  if(kind!=='action')return;
+  const ids=filteredActions().filter(a=>!!me&&(me.role==='admin'||a.actor===me.name)).map(a=>a.id);
+  ids.forEach(id=>sel.action.add(id));
+  syncBulkBar('action',actionPageRows);renderActions();
+  toast(ids.length?`已选中全部筛选结果 ${ids.length} 条（可跨页）`:'当前筛选结果为空');
 }
 function toggleSel(kind,id,on){on?sel[kind].add(id):sel[kind].delete(id);syncBulkBar(kind)}
 function toggleAllSel(kind,on){
@@ -1277,10 +1323,11 @@ function msPick(kind,el){
   if(label)label.textContent=cfg.sel.size?`已选 ${cfg.sel.size} 家门店`:'全部门店';
   if(trigger)trigger.classList.toggle('has-sel',cfg.sel.size>0);
   if(sel[kind])sel[kind].clear();  // 筛选变了清空勾选行（summary 无批量勾选）
+  if(kind==='action')actionPage=1;
   cfg.render();
 }
-function msAll(kind,on){const cfg=multiStoreCfg[kind];cfg.sel=on?new Set(cfg.all):new Set();msRender(kind);if(sel[kind])sel[kind].clear();cfg.render()}
-function msInverse(kind){const cfg=multiStoreCfg[kind];cfg.sel=new Set(cfg.all.filter(s=>!cfg.sel.has(s)));msRender(kind);if(sel[kind])sel[kind].clear();cfg.render()}
+function msAll(kind,on){const cfg=multiStoreCfg[kind];cfg.sel=on?new Set(cfg.all):new Set();msRender(kind);if(sel[kind])sel[kind].clear();if(kind==='action')actionPage=1;cfg.render()}
+function msInverse(kind){const cfg=multiStoreCfg[kind];cfg.sel=new Set(cfg.all.filter(s=>!cfg.sel.has(s)));msRender(kind);if(sel[kind])sel[kind].clear();if(kind==='action')actionPage=1;cfg.render()}
 function msMatch(kind,storeName){const cfg=multiStoreCfg[kind];if(!cfg.sel.size)return true;for(const s of cfg.sel)if(normStore(s)===normStore(storeName))return true;return false}
 // 点击外部关闭两个多选下拉
 document.addEventListener('click',e=>{['action','todo','summary'].forEach(kind=>{const d=$(multiStoreCfg[kind].prefix+'-dropdown');if(d&&d.style.display==='block'&&!d.contains(e.target)&&!e.target.closest('[onclick*="msToggle"]'))d.style.display='none'})});
@@ -2257,18 +2304,77 @@ function renderFilters(){
   ta.innerHTML='<option value="all">全部责任人</option>'+anames.map(n=>`<option>${esc(n)}</option>`).join('');
   if(c2==='all'||anames.includes(c2))ta.value=c2; else ta.value='all';
 }
+// ===== 动作页：日期筛选 + 分页 =====
+let dfMode='all', dfFrom='', dfTo='';
+let actionPage=1, actionPageSize=20, actionRows=[], actionPageRows=[];
+try{const sz=Number(localStorage.getItem('wy_action_page_size'));if([20,30,50].includes(sz))actionPageSize=sz}catch(e){}
+function yesterdayStr(){const d=new Date();d.setDate(d.getDate()-1);return dstr(d)}
+function dfMatchDate(a){
+  const s=a.act_date||'';
+  if(dfMode==='all')return true;
+  if(dfMode==='today')return s===today();
+  if(dfMode==='yesterday')return s===yesterdayStr();
+  if(dfMode==='week'){const wk=new Date();wk.setDate(wk.getDate()-wk.getDay());return s>=todayStr(wk)}
+  if(dfMode==='month')return s.startsWith(today().slice(0,7));
+  if(dfMode==='custom')return (!dfFrom||s>=dfFrom)&&(!dfTo||s<=dfTo);
+  return true;
+}
+function dfLabel(){
+  if(dfMode==='custom')return (dfFrom||'最早')+' ~ '+(dfTo||'至今');
+  return {all:'全部日期',today:'今天',yesterday:'昨天',week:'本周',month:'本月'}[dfMode]||'全部日期';
+}
+function dfSync(){
+  $('dfLabel').textContent=dfLabel();
+  $('dfTrigger').classList.toggle('has-val',dfMode!=='all');
+  document.querySelectorAll('#dfQuick button').forEach(b=>b.classList.toggle('on',b.dataset.p===dfMode));
+  $('fDateFrom').value=dfFrom;$('fDateTo').value=dfTo;
+}
+function dfToggle(){const p=$('dfPanel');p.style.display=p.style.display==='block'?'none':'block';if(p.style.display==='block')dfSync()}
+function dfClose(){$('dfPanel').style.display='none'}
+function dfSet(mode){dfMode=mode;dfFrom='';dfTo='';dfSync();dfClose();actionPage=1;sel.action.clear();renderActions()}
+function dfApply(){
+  const from=$('fDateFrom').value, to=$('fDateTo').value;
+  if(from&&to&&from>to){toast('开始日期不能晚于结束日期');return}
+  dfFrom=from;dfTo=to;dfMode=(from||to)?'custom':'all';
+  dfSync();dfClose();actionPage=1;sel.action.clear();renderActions();
+  toast(dfMode==='custom'?'已按日期筛选':'已清除日期条件');
+}
+function dfClear(){dfMode='all';dfFrom='';dfTo='';dfSync();dfClose();actionPage=1;sel.action.clear();renderActions()}
+function scrollActionTop(){const t=$('actionBody').closest('table');if(t)window.scrollTo({top:Math.max(0,t.getBoundingClientRect().top+window.scrollY-70),behavior:'smooth'})}
+function gotoActionPage(n){const pages=Math.max(1,Math.ceil(actionRows.length/actionPageSize));actionPage=Math.max(1,Math.min(pages,n));renderActions();scrollActionTop()}
+function setActionPageSize(n){
+  actionPageSize=Number(n)||20;try{localStorage.setItem('wy_action_page_size',String(actionPageSize))}catch(e){}
+  actionPage=1;renderActions();scrollActionTop();
+}
+function actionPagerHtml(total,pages){
+  if(total===0)return '<span class="pg-info">共 0 条</span>';
+  const near=[1,pages,actionPage-1,actionPage,actionPage+1].filter(n=>n>=1&&n<=pages);
+  const nums=[...new Set(near)].sort((a,b)=>a-b);
+  let btns='';let prev=0;
+  nums.forEach(n=>{if(prev&&n-prev>1)btns+='<span class="pg-gap">…</span>';btns+=`<button type="button" class="${n===actionPage?'cur':''}" onclick="gotoActionPage(${n})">${n}</button>`;prev=n});
+  return `<span class="pg-info">共 <b>${total}</b> 条 · 第 ${actionPage}/${pages} 页</span>
+    <button type="button" onclick="gotoActionPage(1)" ${actionPage===1?'disabled':''}>«</button>
+    <button type="button" onclick="gotoActionPage(${actionPage-1})" ${actionPage===1?'disabled':''}>上一页</button>
+    ${btns}
+    <button type="button" onclick="gotoActionPage(${actionPage+1})" ${actionPage===pages?'disabled':''}>下一页</button>
+    <button type="button" onclick="gotoActionPage(${pages})" ${actionPage===pages?'disabled':''}>»</button>
+    <select onchange="setActionPageSize(this.value)" title="每页显示条数">${[20,30,50].map(n=>`<option value="${n}" ${n===actionPageSize?'selected':''}>${n}条/页</option>`).join('')}</select>`;
+}
+document.addEventListener('click',e=>{const w=$('dfWrap');if(w&&!w.contains(e.target))dfClose()});
+
 function filteredActions(){
-  const fd=$('fDate').value, fp=$('fPlatform').value, fst=$('fStatus').value, q=$('fSearch').value.trim();
-  const t=today(), wk=new Date();wk.setDate(wk.getDate()-wk.getDay()); const wks=todayStr(wk);
-  const mon=t.slice(0,7);
+  const fp=$('fPlatform').value, fst=$('fStatus').value, q=$('fSearch').value.trim();
   return acts.filter(a=>visible(a.store_name)
-    &&(fd==='all'||(fd==='today'&&a.act_date===t)||(fd==='week'&&a.act_date>=wks)||(fd==='month'&&a.act_date.startsWith(mon)))
+    &&dfMatchDate(a)
     &&msMatch('action',a.store_name)&&(fp==='all'||a.platform===fp)&&(fst==='all'||a.status===fst)
     &&(!q||(a.content||'').includes(q)||(a.store_name||'').includes(q)));
 }
 function renderActions(){
-  const rows=filteredActions();
-  $('actionBody').innerHTML=rows.length?rows.map(a=>{
+  actionRows=filteredActions();
+  const pages=Math.max(1,Math.ceil(actionRows.length/actionPageSize));
+  if(actionPage>pages)actionPage=pages;
+  actionPageRows=actionRows.slice((actionPage-1)*actionPageSize,actionPage*actionPageSize);
+  $('actionBody').innerHTML=actionPageRows.length?actionPageRows.map(a=>{
     const canDel=!!me&&(me.role==='admin'||a.actor===me.name);
     return `<tr>
     <td class="ck">${canDel?`<input type="checkbox" class="rowSel" data-id="${a.id}" ${sel.action.has(a.id)?'checked':''} onchange="toggleSel('action',${a.id},this.checked)">`:''}</td>
@@ -2279,8 +2385,9 @@ function renderActions(){
     <td><span class="badge ${a.status==='已完成'?'green':a.status==='已放弃'?'gray':a.status==='进行中'?'blue':'amber'}">${esc(a.status)}</span></td>
     <td style="max-width:200px">${esc(a.result||'')}</td>
     <td><button class="btn" style="padding:3px 8px" onclick="editAction(${a.id})">编辑</button>${canDel?` <button class="btn danger" style="padding:3px 8px" onclick="delAction(${a.id})">删</button>`:''}</td></tr>`;
-  }).join(''):'<tr><td colspan="11" class="empty">还没有动作记录，点左上角记一条</td></tr>';
-  syncBulkBar('action',rows);
+  }).join(''):'<tr><td colspan="11" class="empty">没有符合条件的动作记录，试试调整筛选条件</td></tr>';
+  $('actionPager').innerHTML=actionPagerHtml(actionRows.length,pages);
+  syncBulkBar('action',actionPageRows);
 }
 function renderTodos(){
   const fs=$('tStatus').value, fa=$('tAssignee').value;
@@ -2667,8 +2774,10 @@ document.querySelectorAll('header nav button').forEach(b=>b.onclick=()=>{
   b.classList.add('on');$('view-'+b.dataset.view).classList.add('on');
   if(b.dataset.view==='diagMt'||b.dataset.view==='diagSg'){const p=b.dataset.view==='diagMt'?'美团':'闪购';initDiag(p);renderDiag(p)}
 });
-['fDate','fStatus','fSearch'].forEach(id=>$(id).addEventListener('input',()=>{sel.action.clear();renderActions()}));
-$('fPlatform').addEventListener('change',()=>{renderFilters();sel.action.clear();renderActions()});
+['fStatus','fSearch'].forEach(id=>$(id).addEventListener('input',()=>{sel.action.clear();actionPage=1;renderActions()}));
+$('fPlatform').addEventListener('change',()=>{renderFilters();sel.action.clear();actionPage=1;renderActions()});
+document.querySelectorAll('#dfQuick button').forEach(b=>b.addEventListener('click',()=>dfSet(b.dataset.p)));
+['fDateFrom','fDateTo'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')dfApply()}));
 ['tStatus','tAssignee'].forEach(id=>$(id).addEventListener('change',()=>{sel.todo.clear();renderTodos()}));
 $('upMt').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能上传数据');return}$('fileMt').click()};
 $('upSg').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能上传数据');return}$('fileSg').click()};
