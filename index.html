@@ -96,6 +96,11 @@ tr:hover td{background:#fafbff}
 .mod-table th,.mod-table td{padding:3px 5px;border-bottom:1px solid #f0f1f3;text-align:center;white-space:nowrap;line-height:1.25}
 .tbl-wrap{overflow:auto;max-height:60vh}
 .store-col{position:sticky;left:0;background:#fff;z-index:2;text-align:left!important;min-width:120px;max-width:150px;overflow:hidden;text-overflow:ellipsis;font-weight:500;padding-left:8px!important}
+/* 数据看板：商家ID列 + 门店名列（全名更宽，两列sticky错开避免重叠）*/
+.id-col{position:sticky;left:0;background:#fff;z-index:3;text-align:left!important;min-width:78px;max-width:100px;font-weight:400;padding-left:8px!important}
+.name-col{position:sticky;left:78px;background:#fff;z-index:3;text-align:left!important;min-width:175px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;padding-left:8px!important;border-left:1px solid var(--line)}
+thead .id-col,thead .name-col{background:#f8fafc}
+tbody tr.total-row td.id-col,tbody tr.total-row td.name-col{background:#e0e7ff!important}
 thead .store-col{background:#f8fafc}
 .th-inner{display:flex;align-items:center;justify-content:center;gap:2px}
 .th-name{cursor:pointer;color:#374151;font-weight:600;user-select:none}
@@ -484,7 +489,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
           <button class="btn danger" id="storeDelBtn" disabled onclick="bulkDelete('store')">批量删除</button>
           <button class="btn" onclick="clearSel('store')">取消选择</button>
         </div>
-        <table><thead><tr><th class="ck">选</th><th>门店</th><th>平台</th><th>城市类型</th><th>负责人</th><th>备注</th><th></th></tr></thead><tbody id="storeBody"></tbody></table>
+        <table><thead><tr><th class="ck">选</th><th>门店</th><th>商户ID</th><th>平台</th><th>城市类型</th><th>负责人</th><th>备注</th><th></th></tr></thead><tbody id="storeBody"></tbody></table>
       </div>
       <div class="card" style="background:#f9fafb">
         <div style="font-size:13px;color:var(--muted);margin-bottom:8px">数据导入（二期接入）</div>
@@ -564,6 +569,7 @@ async function loadAll(){
       if(part.length<1000)break;
     }
     rawData=allRows;
+    _storeIdMap=null;  // 原始数据变了，重建门店ID映射
     // 分析快照表可能未建，单独容错，不影响其他模块
     boardSnap={};
     try{
@@ -1202,6 +1208,20 @@ async function uploadRaw(file,plat){
 function toggleMsStore(){const d=$('ms-store-dropdown');d.style.display=d.style.display==='block'?'none':'block'}
 function setMsStoreAll(v){selStores=v?new Set(allStoresRaw()):new Set();syncMs();renderBoard()}
 function allStoresRaw(){return[...new Set(rawData.filter(r=>r.platform===curPlat).map(r=>r.store_name))].sort()}
+// 门店ID映射：从原始数据 fields 提取，按「平台|店名」索引（美团=门店id，闪购=门店编号）
+let _storeIdMap=null;
+function storeIdMap(){
+  if(_storeIdMap)return _storeIdMap;
+  const m={};
+  for(const r of rawData){
+    let f=r.fields;if(typeof f==='string'){try{f=JSON.parse(f)}catch(e){continue}}
+    if(!f)continue;
+    const id=String(f['门店id']||f['门店编号']||f['门店ID']||'').trim();
+    if(id)m[r.platform+'|'+r.store_name]=id;
+  }
+  _storeIdMap=m;return m;
+}
+function storeIdOf(platform,storeName){return storeIdMap()[platform+'|'+storeName]||''}
 function updateMsTrigger(){
   const trigger=$('ms-store-trigger'),label=$('ms-store-label');
   if(label)label.textContent=selStores.size?`已选 ${selStores.size} 家门店`:'全部门店';
@@ -1562,7 +1582,7 @@ function renderBoard(){
     const topIssues=sorted.slice(0,3).filter(st=>issue[st]>0);
     html+=`<div class="mod-block"><div class="mod-title">${esc(grp.name)}<span class="mod-count">${gdefs.length} 指标 · ${stores.length} 店</span></div>`;
     if(topIssues.length)html+=`<div class="attr-box" style="background:#fef2f2;border-color:#fecaca"><span class="attr-h" style="color:#b91c1c">需调优：</span>${topIssues.map(st=>esc(st.replace('芋圆壹号',''))+'（'+issue[st]+'项下滑）').join('　｜　')}</div>`;
-    html+='<div class="tbl-wrap"><table class="mod-table"><thead><tr><th class="store-col">门店</th>';
+    html+='<div class="tbl-wrap"><table class="mod-table"><thead><tr><th class="id-col">商家ID<br><span style="font-size:10px;font-weight:400;color:var(--muted)">'+(curPlat==='闪购'?'门店编号':'门店id')+'</span></th><th class="name-col">门店</th>';
     for(const d of gdefs){
       const star=COLOR_KEYS[curPlat].includes(d.n)?'<span class="star">★</span>':'';
       const isSorted=sortState.metric===d.n;
@@ -1574,7 +1594,7 @@ function renderBoard(){
     }
     html+='</tr></thead><tbody>';
     // 合计行（置顶）：数求和 / 率=分子和÷分母和 / 存量评分=跨店平均
-    html+=`<tr class="total-row"><td class="store-col">合计（${stores.length}店）</td>`;
+    html+=`<tr class="total-row"><td class="id-col"></td><td class="name-col">合计（${stores.length}店）</td>`;
     for(const d of gdefs){
       const v=totalVal(d,stores,byStore,curDates);
       const m=totalMom(d,stores,byStore,period,mds);
@@ -1584,7 +1604,8 @@ function renderBoard(){
     html+='</tr>';
     const valsByDef={};for(const d of gdefs)valsByDef[d.n]=stores.map(st=>cellVal(byStore,st,d,curDates));
     for(const st of sorted){
-      html+=`<tr><td class="store-col">${esc(st.replace('芋圆壹号',''))}${issue[st]>=2?' <span style="color:#dc2626">⚠</span>':''}</td>`;
+      const sid=storeIdOf(curPlat,st);
+      html+=`<tr><td class="id-col">${esc(sid||'-')}</td><td class="name-col" title="${esc(st)}">${esc(st)}${issue[st]>=2?' <span style="color:#dc2626">⚠</span>':''}</td>`;
       for(const d of gdefs){
         const v=cellVal(byStore,st,d,curDates);
         const m=momVal(byStore,st,d,period,mds);
@@ -2266,11 +2287,12 @@ function renderStores(){
   $('storeBody').innerHTML=rows.length?rows.map(s=>`<tr>
     <td class="ck">${canEdit?`<input type="checkbox" class="rowSel" data-id="${s.id}" ${sel.store.has(s.id)?'checked':''} onchange="toggleSel('store',${s.id},this.checked)">`:''}</td>
     <td>${esc(s.store_name)}</td>
+    <td style="font-family:monospace;font-size:11px;color:var(--muted)">${esc(storeIdOf(s.platform,s.store_name)||'-')}</td>
     <td><span class="badge ${s.platform==='美团'?'amber':'blue'}">${esc(s.platform)}</span></td>
     <td><span class="badge ${s.city_type==='直营'?'green':'amber'}">${esc(s.city_type)}</span></td>
     <td>${esc(s.owner||'-')}</td><td>${esc(s.note||'')}</td>
     <td>${canEdit?`<button class="btn" style="padding:3px 8px" onclick="editStore(${s.id})">编辑</button> <button class="btn danger" style="padding:3px 8px" onclick="delStore(${s.id})">删</button>`:''}</td>
-    </tr>`).join(''):'<tr><td colspan="7" class="empty">暂无门店档案</td></tr>';
+    </tr>`).join(''):'<tr><td colspan="8" class="empty">暂无门店档案</td></tr>';
   syncBulkBar('store',rows);
 }
 function storeForm(s){
