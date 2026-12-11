@@ -2197,21 +2197,59 @@ function copyDiagText(plat){
 
 // ===== 动作复盘统计：本周/本月/全部/自定义，按门店汇总动作，点门店展开明细 =====
 let aStatPeriod='week', aStatPlat='all', aStatOpenStore=null, aStatCustomRange=null;
+function weekStartStr(){const d=new Date(),dow=(d.getDay()+6)%7;d.setDate(d.getDate()-dow);return dstr(d)}
 function actionStatRange(){
   const t=today();
   if(aStatPeriod==='all')return {lo:'0000-00-00',hi:'9999-99-99',label:'全部时间'};
-  if(aStatPeriod==='custom'&&aStatCustomRange){return {lo:aStatCustomRange.lo,hi:aStatCustomRange.hi,label:aStatCustomRange.lo+' ~ '+aStatCustomRange.hi}}
+  if(aStatPeriod==='custom'&&aStatCustomRange){
+    const lo=aStatCustomRange.lo,hi=aStatCustomRange.hi;
+    let label;
+    if(lo==='0000-00-00'&&hi==='9999-99-99')label='全部时间';
+    else if(lo==='0000-00-00')label='截至 '+hi;
+    else if(hi==='9999-99-99')label=lo+' 起至今';
+    else label=lo+' ~ '+hi;
+    return {lo,hi,label};
+  }
   if(aStatPeriod==='month')return {lo:t.slice(0,7)+'-01',hi:t,label:t.slice(0,7)+' 月初至今'};
-  const d=new Date(), dow=(d.getDay()+6)%7;d.setDate(d.getDate()-dow);
-  return {lo:dstr(d),hi:t,label:dstr(d)+' 起本周'};
+  return {lo:weekStartStr(),hi:t,label:weekStartStr()+' 起本周'};
+}
+function setAstatTabUI(){
+  document.querySelectorAll('[data-astat]').forEach(x=>x.classList.toggle('on',x.dataset.astat===aStatPeriod));
+  document.querySelectorAll('[data-astat-plat]').forEach(x=>x.classList.toggle('on',x.dataset.astatPlat===aStatPlat));
+  $('astatLo').value=aStatPeriod==='custom'&&aStatCustomRange&&aStatCustomRange.lo!=='0000-00-00'?aStatCustomRange.lo:'';
+  $('astatHi').value=aStatPeriod==='custom'&&aStatCustomRange&&aStatCustomRange.hi!=='9999-99-99'?aStatCustomRange.hi:'';
+}
+// 统计区时间/平台 → 明细筛选（单向，避免反向递归）
+function syncDetailFromStats(period,lo,hi){
+  if(period==='all'||period==='week'||period==='month'){dfMode=period;dfFrom='';dfTo=''}
+  else{dfMode='custom';dfFrom=(lo&&lo!=='0000-00-00')?lo:'';dfTo=(hi&&hi!=='9999-99-99')?hi:''}
+  dfSync();actionPage=1;sel.action.clear();renderActions();
+}
+function syncDetailPlatFromStats(){ $('fPlatform').value=aStatPlat;actionPage=1;sel.action.clear();renderActions() }
+// 明细时间/平台 → 统计区（单向，避免反向递归）
+function syncStatsFromDetail(){
+  if(dfMode==='all'||dfMode==='week'||dfMode==='month'){aStatPeriod=dfMode;aStatCustomRange=null}
+  else if(dfMode==='today'||dfMode==='yesterday'){
+    const d=dfMode==='today'?today():yesterdayStr();
+    aStatPeriod='custom';aStatCustomRange={lo:d,hi:d};
+  }else if(dfMode==='custom'){
+    if(!dfFrom&&!dfTo){aStatPeriod='all';aStatCustomRange=null}
+    else{aStatPeriod='custom';aStatCustomRange={lo:dfFrom||'0000-00-00',hi:dfTo||'9999-99-99'}}
+  }
+  aStatOpenStore=null;
+  setAstatTabUI();renderActionStats();
+}
+function syncStatsPlatFromDetail(){
+  const v=$('fPlatform').value;
+  aStatPlat=(v==='all'||v==='美团'||v==='闪购')?v:'all';
+  aStatOpenStore=null;setAstatTabUI();renderActionStats();
 }
 function setAstatCustom(){
-  const lo=$('astatLo').value,hi=$('astatHi').value;
-  if(!lo||!hi){toast('请选起止日期');return}
-  if(lo>hi){toast('起始日期不能晚于结束日期');return}
+  const lo=$('astatLo').value||'0000-00-00',hi=$('astatHi').value||'9999-99-99';
+  if(lo==='0000-00-00'&&hi==='9999-99-99'){toast('请至少选一个日期');return}
+  if(lo!=='0000-00-00'&&hi!=='9999-99-99'&&lo>hi){toast('起始日期不能晚于结束日期');return}
   aStatCustomRange={lo,hi};aStatPeriod='custom';aStatOpenStore=null;
-  document.querySelectorAll('[data-astat]').forEach(x=>x.classList.remove('on'));  // 取消周期按钮高亮
-  renderActionStats();
+  syncDetailFromStats('custom',lo,hi);setAstatTabUI();renderActionStats();
 }
 function onAstatCustom(){/* 日期改动不自动统计，点「按区间统计」才生效 */}
 // 当前统计范围内的动作（含平台+时间+权限过滤）
@@ -2267,19 +2305,19 @@ function renderActionStats(){
 }
 function toggleActionStatStore(st){aStatOpenStore=aStatOpenStore===st?null:st;renderActionStats()}
 document.querySelectorAll('[data-astat]').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('[data-astat]').forEach(x=>x.classList.remove('on'));
-  b.classList.add('on');aStatPeriod=b.dataset.astat;aStatOpenStore=null;renderActionStats();
+  aStatPeriod=b.dataset.astat;aStatOpenStore=null;
+  setAstatTabUI();syncDetailFromStats(aStatPeriod);renderActionStats();
 });
 document.querySelectorAll('[data-astat-plat]').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('[data-astat-plat]').forEach(x=>x.classList.remove('on'));
-  b.classList.add('on');aStatPlat=b.dataset.astatPlat;aStatOpenStore=null;renderActionStats();
+  aStatPlat=b.dataset.astatPlat;aStatOpenStore=null;
+  setAstatTabUI();syncDetailPlatFromStats();renderActionStats();
 });
 
 function renderKPI(){
-  const t=today(), wk=new Date();wk.setDate(wk.getDate()-wk.getDay());
+  const t=today(), wks=weekStartStr();
   const v=acts.filter(a=>visible(a.store_name));  // 成员只看自己负责门店的统计
   $('kpiToday').textContent=v.filter(a=>a.act_date===t).length;
-  $('kpiWeek').textContent=v.filter(a=>a.act_date>=todayStr(wk)).length;
+  $('kpiWeek').textContent=v.filter(a=>a.act_date>=wks).length;
   $('kpiPending').textContent=v.filter(a=>a.status==='待跟进'||a.status==='进行中').length;
   $('kpiDone').textContent=v.filter(a=>a.status==='已完成').length;
 }
@@ -2314,7 +2352,7 @@ function dfMatchDate(a){
   if(dfMode==='all')return true;
   if(dfMode==='today')return s===today();
   if(dfMode==='yesterday')return s===yesterdayStr();
-  if(dfMode==='week'){const wk=new Date();wk.setDate(wk.getDate()-wk.getDay());return s>=todayStr(wk)}
+  if(dfMode==='week')return s>=weekStartStr();
   if(dfMode==='month')return s.startsWith(today().slice(0,7));
   if(dfMode==='custom')return (!dfFrom||s>=dfFrom)&&(!dfTo||s<=dfTo);
   return true;
@@ -2331,15 +2369,15 @@ function dfSync(){
 }
 function dfToggle(){const p=$('dfPanel');p.style.display=p.style.display==='block'?'none':'block';if(p.style.display==='block')dfSync()}
 function dfClose(){$('dfPanel').style.display='none'}
-function dfSet(mode){dfMode=mode;dfFrom='';dfTo='';dfSync();dfClose();actionPage=1;sel.action.clear();renderActions()}
+function dfSet(mode){dfMode=mode;dfFrom='';dfTo='';dfSync();dfClose();syncStatsFromDetail();actionPage=1;sel.action.clear();renderActions()}
 function dfApply(){
   const from=$('fDateFrom').value, to=$('fDateTo').value;
   if(from&&to&&from>to){toast('开始日期不能晚于结束日期');return}
   dfFrom=from;dfTo=to;dfMode=(from||to)?'custom':'all';
-  dfSync();dfClose();actionPage=1;sel.action.clear();renderActions();
+  dfSync();dfClose();syncStatsFromDetail();actionPage=1;sel.action.clear();renderActions();
   toast(dfMode==='custom'?'已按日期筛选':'已清除日期条件');
 }
-function dfClear(){dfMode='all';dfFrom='';dfTo='';dfSync();dfClose();actionPage=1;sel.action.clear();renderActions()}
+function dfClear(){dfMode='all';dfFrom='';dfTo='';dfSync();dfClose();syncStatsFromDetail();actionPage=1;sel.action.clear();renderActions()}
 function scrollActionTop(){const t=$('actionBody').closest('table');if(t)window.scrollTo({top:Math.max(0,t.getBoundingClientRect().top+window.scrollY-70),behavior:'smooth'})}
 function gotoActionPage(n){const pages=Math.max(1,Math.ceil(actionRows.length/actionPageSize));actionPage=Math.max(1,Math.min(pages,n));renderActions();scrollActionTop()}
 function setActionPageSize(n){
@@ -2775,9 +2813,11 @@ document.querySelectorAll('header nav button').forEach(b=>b.onclick=()=>{
   if(b.dataset.view==='diagMt'||b.dataset.view==='diagSg'){const p=b.dataset.view==='diagMt'?'美团':'闪购';initDiag(p);renderDiag(p)}
 });
 ['fStatus','fSearch'].forEach(id=>$(id).addEventListener('input',()=>{sel.action.clear();actionPage=1;renderActions()}));
-$('fPlatform').addEventListener('change',()=>{renderFilters();sel.action.clear();actionPage=1;renderActions()});
+$('fPlatform').addEventListener('change',()=>{renderFilters();syncStatsPlatFromDetail();sel.action.clear();actionPage=1;renderActions()});
 document.querySelectorAll('#dfQuick button').forEach(b=>b.addEventListener('click',()=>dfSet(b.dataset.p)));
 ['fDateFrom','fDateTo'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')dfApply()}));
+// 初始口径：与复盘统计默认「本周」对齐，避免上方统计和下方明细数量对不上
+dfMode='week';dfFrom='';dfTo='';dfSync();setAstatTabUI();
 ['tStatus','tAssignee'].forEach(id=>$(id).addEventListener('change',()=>{sel.todo.clear();renderTodos()}));
 $('upMt').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能上传数据');return}$('fileMt').click()};
 $('upSg').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能上传数据');return}$('fileSg').click()};
