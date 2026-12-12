@@ -233,6 +233,24 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 .week-cal .wc-day.wk-out{color:#d1d5db}
 .week-cal .wc-day.wk-today{box-shadow:inset 0 0 0 1px #8b5cf6}
 .week-cal .wc-tip{color:#7c3aed;font-size:11px;margin-top:8px;text-align:center}
+.range-cal{position:absolute;z-index:85;background:#fff;border:1px solid #d1d5db;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.16);padding:12px;width:560px;font-size:12px}
+.range-cal .rc-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.range-cal .rc-nav{display:flex;gap:4px}
+.range-cal .rc-nav button{border:0;background:#f3f4f6;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:12px}
+.range-cal .rc-nav button:hover{background:#e5e7eb}
+.range-cal .rc-tip{color:#7c3aed;font-size:11px}
+.range-cal .rc-month{width:262px}
+.range-cal .rc-title{text-align:center;font-weight:600;font-size:12px;margin-bottom:8px}
+.range-cal .rc-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.range-cal .rc-dow{text-align:center;color:#9ca3af;font-size:11px;padding:4px 0}
+.range-cal .rc-day{text-align:center;padding:6px 0;border-radius:4px;cursor:pointer;user-select:none}
+.range-cal .rc-day.rc-hover{background:#ede9fe;color:#5b21b6}
+.range-cal .rc-day.rc-sel{background:#8b5cf6;color:#fff;font-weight:600}
+.range-cal .rc-day.rc-mid{background:#ede9fe;color:#5b21b6}
+.range-cal .rc-day.rc-out{color:#d1d5db}
+.range-cal .rc-day.rc-today{box-shadow:inset 0 0 0 1px #8b5cf6}
+.range-cal .rc-foot{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #eee;margin-top:8px;padding-top:8px;color:#6b7280;font-size:11px}
+.range-cal .rc-foot button{border:1px solid #d1d5db;background:#fff;border-radius:5px;padding:3px 10px;cursor:pointer;font-size:11px}
 </style>
 </head>
 <body>
@@ -313,8 +331,10 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
               <input type="date" id="fBoardStart" onchange="onRangeChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
               <span style="color:#9ca3af">至</span>
               <input type="date" id="fBoardEnd" onchange="onRangeChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
+              <button class="btn-ghost" onclick="toggleRangeCal(event)" style="border-color:#2563eb;color:#2563eb" title="点一下起点、再点一下终点，一次选好区间">📆 选区间</button>
               <button class="btn-ghost" onclick="toggleWeekCal(event)" style="border-color:#7c3aed;color:#7c3aed" title="按周选：鼠标划过任意一天选中整周">📅 按周</button>
             </div>
+            <div id="rangeCal" class="range-cal" style="display:none"></div>
             <div id="weekCal" class="week-cal" style="display:none"></div>
             <div style="display:flex;gap:4px;margin-top:5px">
               <button class="btn-ghost" onclick="setDatePreset('latest')">昨日</button>
@@ -969,6 +989,57 @@ function onRangeChange(){
   if(s&&e&&s>e)toast('起始日期不能晚于结束日期');
   renderBoard();
 }
+// ===== 双月区间日历（点起点→点终点，选完自动应用，不用分别填两个日期框） =====
+let rangeCalState={y:0,m:0},rangePick={start:'',end:''},rangeHover='';
+function toggleRangeCal(e){
+  const cal=$('rangeCal');if(cal.style.display==='block'){cal.style.display='none';return}
+  const wk=$('weekCal');if(wk)wk.style.display='none';
+  const cur=$('fBoardEnd').value||allDatesRaw()[0]||dstr(new Date());
+  const d=parseD(cur);rangeCalState={y:d.getFullYear(),m:d.getMonth()};
+  rangePick={start:'',end:''};rangeHover='';
+  cal.style.display='block';
+  const btn=e&&e.currentTarget?e.currentTarget:document.querySelector('[onclick="toggleRangeCal(event)"]');
+  const anchor=btn?btn.closest('.fgroup'):null;
+  if(btn&&anchor){const r=btn.getBoundingClientRect(),wr=anchor.getBoundingClientRect();
+    let left=(r.left-wr.left)-110; if(left<0)left=0;
+    cal.style.left=left+'px';cal.style.top=(r.bottom-wr.top+4)+'px'}
+  renderRangeCal();
+}
+function rcRenderMonth(y,m){
+  const first=new Date(y,m,1),start=weekStart(first),today=dstr(new Date());
+  let h=`<div class="rc-month"><div class="rc-title">${y}年${m+1}月</div><div class="rc-grid">`;
+  h+=['一','二','三','四','五','六','日'].map(x=>`<div class="rc-dow">${x}</div>`).join('');
+  const lo=rangePick.start,hi=rangePick.end||rangeHover;
+  for(let i=0;i<42;i++){
+    const d=new Date(start);d.setDate(start.getDate()+i);
+    const ds=dstr(d),inMonth=d.getMonth()===m;
+    let cls='rc-day'+(inMonth?'':' rc-out');
+    if(lo&&hi&&ds>=lo&&ds<=hi)cls+=(rangePick.end?' rc-mid':' rc-hover');
+    if(ds===rangePick.start||ds===rangePick.end)cls+=' rc-sel';
+    if(ds===today)cls+=' rc-today';
+    h+=`<div class="${cls}" data-date="${ds}" onmouseenter="rcHover('${ds}')" onclick="rcPick('${ds}')">${d.getDate()}</div>`;
+  }
+  return h+'</div></div>';
+}
+function renderRangeCal(){
+  const cal=$('rangeCal');if(!cal||cal.style.display!=='block')return;
+  const {y,m}=rangeCalState,d2=new Date(y,m+1,1);
+  let html=`<div class="rc-head"><div class="rc-nav"><button onclick="rcMonth(-12)" title="上一年">«</button><button onclick="rcMonth(-1)" title="上一月">‹</button></div><span class="rc-tip">点起点 → 点终点</span><div class="rc-nav"><button onclick="rcMonth(1)" title="下一月">›</button><button onclick="rcMonth(12)" title="下一年">»</button></div></div>`;
+  html+='<div style="display:flex;gap:12px">'+rcRenderMonth(y,m)+rcRenderMonth(d2.getFullYear(),d2.getMonth())+'</div>';
+  html+=`<div class="rc-foot"><span>${rangePick.start?(rangePick.start+(rangePick.end?' ~ '+rangePick.end:' ~ 点终点')):'— ~ —'}</span><button onclick="closeRangeCal()">取消</button></div>`;
+  cal.innerHTML=html;
+}
+function rcMonth(delta){const d=new Date(rangeCalState.y,rangeCalState.m+delta,1);rangeCalState={y:d.getFullYear(),m:d.getMonth()};renderRangeCal()}
+function rcHover(ds){if(rangePick.start&&!rangePick.end&&rangeHover!==ds){rangeHover=ds;renderRangeCal()}}
+function closeRangeCal(){$('rangeCal').style.display='none';rangeHover=''}
+function rcPick(ds){
+  if(!rangePick.start||rangePick.end){rangePick={start:ds,end:''};rangeHover='';renderRangeCal();return}
+  if(ds<rangePick.start){rangePick={start:ds,end:rangePick.start}}else{rangePick.end=ds}
+  $('fBoardStart').value=rangePick.start;$('fBoardEnd').value=rangePick.end;
+  closeRangeCal();onRangeChange();
+}
+document.addEventListener('click',e=>{const cal=$('rangeCal');if(cal&&cal.style.display==='block'&&!cal.contains(e.target)&&!e.target.closest('[onclick*="toggleRangeCal"]'))closeRangeCal()});
+
 // ===== 按周选择日历（hover高亮整周，点击选周一~周日） =====
 let weekCalState={y:0,m:0};
 let autoPeriodOnWeek=false;
