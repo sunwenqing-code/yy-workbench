@@ -259,7 +259,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
       <button data-view="todos">待办跟进</button>
       <button data-view="stores">门店档案</button>
     </nav>
-    <div class="user"><span class="dot" id="syncDot"></span><span id="whoami"></span><button class="btn" id="logout" style="padding:4px 10px">退出</button></div>
+    <div class="user"><span class="dot" id="syncDot"></span><span id="whoami"></span><button class="btn" id="pwdBtn" style="padding:4px 10px" title="修改自己的密码">改密码</button><button class="btn" id="adminBtn" style="padding:4px 10px" title="账号管理">账号管理</button><button class="btn" id="logout" style="padding:4px 10px">退出</button></div>
   </header>
   <main>
     <div id="view-board" class="view on">
@@ -575,10 +575,11 @@ async function login(){
     const r=await fetch(SUPA_URL+'/rest/v1/rpc/wy_login',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_name:name,p_pass:pass})});
     const res=await r.json();
     if(!res.ok){$('loginErr').textContent='姓名或密码不对';return}
-    me={name:res.name,role:res.role,stores:Array.isArray(res.stores)?res.stores:[],token:res.token||''};
+    me={name:res.name,role:res.role,stores:Array.isArray(res.stores)?res.stores:[],token:res.token||'',scope:res.scope||'all'};
     sb=supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:{'x-wy-token':(me.token||'')}}});
     $('login').classList.add('hidden');$('app').classList.remove('hidden');
     $('whoami').textContent=me.name+(me.role==='admin'?' · 管理员':' · 成员');
+    $('adminBtn').style.display=me.role==='admin'?'':'none';
     await loadAll(); subscribe();
   }catch(e){
     const isFetch=/fetch|network|Failed/i.test(e.message||'');
@@ -596,7 +597,7 @@ let loadAllSeq=0;  // 并发锁：只认最后一次 loadAll 的结果，防止�
 async function loadAll(){
   const seq=++loadAllSeq;
   try{
-    const [a,t,st,mb]=await Promise.all([api('wy_actions?order=act_date.desc&limit=5000'),api('wy_todos?order=due_date&limit=5000'),api('wy_stores?order=store_name'),api('wy_members?select=name,role,stores')]);
+    const [a,t,st,mb]=await Promise.all([api('wy_actions?order=act_date.desc&limit=5000'),api('wy_todos?order=due_date&limit=5000'),api('wy_stores?order=store_name'),api('wy_members?select=name,role,stores,scope,active')]);
     if(seq!==loadAllSeq)return;  // 已有更新的加载在跑，丢弃这次结果
     acts=a;todos=t;stores=st;members=mb;
     // Supabase 单次最多返回1000行，分页拉取全量；用局部数组避免并发叠加
@@ -653,7 +654,7 @@ function subscribe(){
     }).subscribe();
   });
 }
-function myStores(){return me.role==='admin'?null:new Set(me.stores)}
+function myStores(){return (me.role==='admin'||me.scope==='all')?null:new Set(me.stores)}
 function visible(s){const m=myStores();return !m||m.has(s)}
 
 function renderAll(){renderActions();renderTodos();renderStores();renderFilters();renderKPI();renderBoard();renderActionStats()}
@@ -2670,6 +2671,112 @@ function closeModal(){$('modal').classList.add('hidden')}
 $('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal()});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=$('drillMask');if(d&&d.style.display!=='none'){d.style.display='none';return}if(!$('modal').classList.contains('hidden'))closeModal()});
 
+// ===== 账号：改自己密码 / 管理员账号管理 =====
+async function rpcFn(fn,args){
+  const r=await fetch(SUPA_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:hd(),body:JSON.stringify(args||{})});
+  const t=await r.text();let j={};try{j=t?JSON.parse(t):{}}catch(e){throw new Error(t.slice(0,150))}
+  if(j.ok===false)throw new Error(j.msg||'操作失败');
+  return j;
+}
+function openPwdModal(){
+  openModal(`<h2>修改密码</h2>
+    <div class="row"><label>原密码</label><input type="password" id="pwOld" placeholder="当前密码"></div>
+    <div class="row"><label>新密码</label><input type="password" id="pwNew" placeholder="至少4位"></div>
+    <div class="row"><label>再输一次</label><input type="password" id="pwNew2" placeholder="确认新密码"></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveMyPwd()">保存</button></div>`);
+}
+async function saveMyPwd(){
+  const o=$('pwOld').value,n=$('pwNew').value,n2=$('pwNew2').value;
+  if(!o){toast('请填原密码');return}
+  if(n.length<4){toast('新密码至少4位');return}
+  if(n!==n2){toast('两次输入不一致');return}
+  try{
+    await rpcFn('wy_change_pass',{p_old:o,p_new:n});
+    closeModal();
+    toast('密码已修改，下次登录用新密码');
+  }catch(e){toast('修改失败：'+errmsg(e))}
+}
+function openAdminModal(){
+  if(me.role!=='admin'){toast('只有管理员能管理账号');return}
+  const rows=members.map(m=>`<tr>
+    <td>${esc(m.name)}</td>
+    <td>${m.role==='admin'?'管理员':'成员'}</td>
+    <td>${m.scope==='own'?'仅负责门店':'全部门店'}</td>
+    <td style="font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((m.stores||[]).join('、'))}">${esc((m.stores||[]).join('、'))||'—'}</td>
+    <td>${m.active===false?'<span class="badge gray">已停用</span>':'<span class="badge green">正常</span>'}</td>
+    <td style="white-space:nowrap">
+      <button class="btn" style="padding:3px 8px;font-size:11px" onclick="openEditMember('${esc(m.name)}')">编辑</button>
+      <button class="btn" style="padding:3px 8px;font-size:11px" onclick="openResetPwd('${esc(m.name)}')">重置密码</button>
+      ${m.name===me.name?'':`<button class="btn" style="padding:3px 8px;font-size:11px" onclick="toggleMemberActive('${esc(m.name)}',${m.active===false})">${m.active===false?'启用':'停用'}</button>`}
+    </td>
+  </tr>`).join('');
+  openModal(`<h2>账号管理</h2>
+    <div style="margin-bottom:10px"><button class="btn primary" onclick="openAddMember()">+ 新建账号</button></div>
+    <div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px">
+    <table style="width:100%;font-size:12px"><thead><tr><th>姓名</th><th>角色</th><th>数据范围</th><th>负责门店</th><th>状态</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="empty">暂无成员</td></tr>'}</tbody></table>
+    </div>
+    <div class="acts"><button class="btn" onclick="closeModal()">关闭</button></div>`);
+}
+function openAddMember(){
+  const storeOpts=dedupStores().map(n=>`<label style="display:inline-flex;align-items:center;gap:4px;margin:2px 10px 2px 0;font-size:12px"><input type="checkbox" class="mStore" value="${esc(n)}">${esc(n)}</label>`).join('');
+  openModal(`<h2>新建账号</h2>
+    <div class="row"><label>姓名</label><input id="mAname" placeholder="如：小王"></div>
+    <div class="row"><label>初始密码</label><input id="mApass" placeholder="至少4位，建好后告诉他"></div>
+    <div class="row"><label>角色</label><select id="mArole"><option value="member">成员</option><option value="admin">管理员</option></select></div>
+    <div class="row"><label>数据范围</label><select id="mAscope" onchange="toggleStoreBox('mAscope','mAstoreBox')"><option value="all">全部门店</option><option value="own">仅负责门店</option></select></div>
+    <div class="row" id="mAstoreBox" style="display:none;flex-wrap:wrap"><label style="align-self:flex-start">负责门店</label><div style="flex:1;max-height:130px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px">${storeOpts||'<span style="font-size:11px;color:var(--muted)">门店档案为空</span>'}</div></div>
+    <div class="acts"><button class="btn" onclick="openAdminModal()">返回</button><button class="btn primary" onclick="saveNewMember()">创建</button></div>`);
+}
+function toggleStoreBox(scopeId,boxId){$(boxId).style.display=$(scopeId).value==='own'?'flex':'none'}
+function collectStores(prefix){return [...document.querySelectorAll('.'+prefix+'Store:checked')].map(x=>x.value)}
+async function saveNewMember(){
+  const name=$('mAname').value.trim(),pass=$('mApass').value,role=$('mArole').value,scope=$('mAscope').value;
+  if(!name){toast('请填姓名');return}
+  if(pass.length<4){toast('初始密码至少4位');return}
+  const stores=scope==='own'?collectStores('mA'):[];
+  if(scope==='own'&&!stores.length){toast('请至少勾选一家负责门店');return}
+  try{
+    await rpcFn('wy_admin_add',{p_name:name,p_pass:pass,p_role:role,p_scope:scope,p_stores:stores});
+    await loadAll();openAdminModal();toast('账号已创建：'+name);
+  }catch(e){toast('创建失败：'+errmsg(e))}
+}
+function openEditMember(name){
+  const m=members.find(x=>x.name===name);if(!m)return;
+  const storeOpts=dedupStores().map(n=>`<label style="display:inline-flex;align-items:center;gap:4px;margin:2px 10px 2px 0;font-size:12px"><input type="checkbox" class="mEStore" value="${esc(n)}" ${(m.stores||[]).some(s=>normStore(s)===normStore(n))?'checked':''}>${esc(n)}</label>`).join('');
+  openModal(`<h2>编辑账号 · ${esc(name)}</h2>
+    <div class="row"><label>角色</label><select id="mErole"><option value="member" ${m.role!=='admin'?'selected':''}>成员</option><option value="admin" ${m.role==='admin'?'selected':''}>管理员</option></select></div>
+    <div class="row"><label>数据范围</label><select id="mEscope" onchange="toggleStoreBox('mEscope','mEstoreBox')"><option value="all" ${m.scope!=='own'?'selected':''}>全部门店</option><option value="own" ${m.scope==='own'?'selected':''}>仅负责门店</option></select></div>
+    <div class="row" id="mEstoreBox" style="display:${m.scope==='own'?'flex':'none'};flex-wrap:wrap"><label style="align-self:flex-start">负责门店</label><div style="flex:1;max-height:130px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px">${storeOpts}</div></div>
+    <div class="acts"><button class="btn" onclick="openAdminModal()">返回</button><button class="btn primary" onclick="saveEditMember('${esc(name)}')">保存</button></div>`);
+}
+async function saveEditMember(name){
+  const m=members.find(x=>x.name===name);const active=m?m.active!==false:true;
+  const role=$('mErole').value,scope=$('mEscope').value,stores=scope==='own'?collectStores('mE'):[];
+  if(scope==='own'&&!stores.length){toast('请至少勾选一家负责门店');return}
+  try{
+    await rpcFn('wy_admin_set',{p_name:name,p_active:active,p_role:role,p_scope:scope,p_stores:stores});
+    await loadAll();openAdminModal();toast('已保存');
+  }catch(e){toast('保存失败：'+errmsg(e))}
+}
+function openResetPwd(name){
+  openModal(`<h2>重置密码 · ${esc(name)}</h2>
+    <div class="row"><label>新密码</label><input type="password" id="mRpass" placeholder="至少4位"></div>
+    <div class="row"><label>再输一次</label><input type="password" id="mRpass2"></div>
+    <div class="acts"><button class="btn" onclick="openAdminModal()">返回</button><button class="btn primary" onclick="doResetPwd('${esc(name)}')">重置</button></div>`);
+}
+async function doResetPwd(name){
+  const p=$('mRpass').value,p2=$('mRpass2').value;
+  if(p.length<4){toast('新密码至少4位');return}
+  if(p!==p2){toast('两次输入不一致');return}
+  try{await rpcFn('wy_admin_reset_pass',{p_name:name,p_new:p});openAdminModal();toast('已重置，请通知本人重新登录')}
+  catch(e){toast('重置失败：'+errmsg(e))}
+}
+async function toggleMemberActive(name,toActive){
+  const m=members.find(x=>x.name===name);if(!m)return;
+  try{await rpcFn('wy_admin_set',{p_name:name,p_active:toActive,p_role:m.role,p_scope:m.scope,p_stores:m.stores||[]});await loadAll();openAdminModal();toast(toActive?'已启用':'已停用，该账号无法再登录')}
+  catch(e){toast('操作失败：'+errmsg(e))}
+}
+
 $('batchImport').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能批量导入');return}openBatchModal()};
 $('addAction').onclick=()=>{
   openModal(`<h2>记一条门店动作</h2>
@@ -2817,6 +2924,9 @@ async function delTodo(id){
 
 $('loginBtn').onclick=login;
 ['loginName','loginPass'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')login()}));
+$('pwdBtn').onclick=openPwdModal;
+$('adminBtn').onclick=openAdminModal;
+$('adminBtn').style.display='none';
 $('logout').onclick=()=>{me=null;acts=todos=stores=[];$('app').classList.add('hidden');$('login').classList.remove('hidden');$('loginErr').textContent=''};
 document.querySelectorAll('header nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('header nav button').forEach(x=>x.classList.remove('on'));
