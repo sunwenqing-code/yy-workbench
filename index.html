@@ -1017,22 +1017,23 @@ function rcRenderMonth(y,m){
     if(lo&&hi&&ds>=lo&&ds<=hi)cls+=(rangePick.end?' rc-mid':' rc-hover');
     if(ds===rangePick.start||ds===rangePick.end)cls+=' rc-sel';
     if(ds===today)cls+=' rc-today';
-    h+=`<div class="${cls}" data-date="${ds}" onmouseenter="rcHover('${ds}')" onclick="rcPick('${ds}')">${d.getDate()}</div>`;
+    h+=`<div class="${cls}" data-date="${ds}" onmouseenter="rcHover('${ds}')" onclick="rcPick(event,'${ds}')">${d.getDate()}</div>`;
   }
   return h+'</div></div>';
 }
 function renderRangeCal(){
   const cal=$('rangeCal');if(!cal||cal.style.display!=='block')return;
   const {y,m}=rangeCalState,d2=new Date(y,m+1,1);
-  let html=`<div class="rc-head"><div class="rc-nav"><button onclick="rcMonth(-12)" title="上一年">«</button><button onclick="rcMonth(-1)" title="上一月">‹</button></div><span class="rc-tip">点起点 → 点终点</span><div class="rc-nav"><button onclick="rcMonth(1)" title="下一月">›</button><button onclick="rcMonth(12)" title="下一年">»</button></div></div>`;
+  let html=`<div class="rc-head"><div class="rc-nav"><button onclick="rcMonth(event,-12)" title="上一年">«</button><button onclick="rcMonth(event,-1)" title="上一月">‹</button></div><span class="rc-tip">点起点 → 点终点</span><div class="rc-nav"><button onclick="rcMonth(event,1)" title="下一月">›</button><button onclick="rcMonth(event,12)" title="下一年">»</button></div></div>`;
   html+='<div style="display:flex;gap:12px">'+rcRenderMonth(y,m)+rcRenderMonth(d2.getFullYear(),d2.getMonth())+'</div>';
   html+=`<div class="rc-foot"><span>${rangePick.start?(rangePick.start+(rangePick.end?' ~ '+rangePick.end:' ~ 点终点')):'— ~ —'}</span><button onclick="closeRangeCal()">取消</button></div>`;
   cal.innerHTML=html;
 }
-function rcMonth(delta){const d=new Date(rangeCalState.y,rangeCalState.m+delta,1);rangeCalState={y:d.getFullYear(),m:d.getMonth()};renderRangeCal()}
+function rcMonth(e,delta){if(e&&e.stopPropagation)e.stopPropagation();const d=new Date(rangeCalState.y,rangeCalState.m+delta,1);rangeCalState={y:d.getFullYear(),m:d.getMonth()};renderRangeCal()}
 function rcHover(ds){if(rangePick.start&&!rangePick.end&&rangeHover!==ds){rangeHover=ds;renderRangeCal()}}
 function closeRangeCal(){$('rangeCal').style.display='none';rangeHover=''}
-function rcPick(ds){
+function rcPick(e,ds){
+  if(e&&e.stopPropagation)e.stopPropagation();
   if(!rangePick.start||rangePick.end){rangePick={start:ds,end:''};rangeHover='';renderRangeCal();return}
   if(ds<rangePick.start){rangePick={start:ds,end:rangePick.start}}else{rangePick.end=ds}
   $('fBoardStart').value=rangePick.start;$('fBoardEnd').value=rangePick.end;
