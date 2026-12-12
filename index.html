@@ -233,24 +233,25 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 .week-cal .wc-day.wk-out{color:#d1d5db}
 .week-cal .wc-day.wk-today{box-shadow:inset 0 0 0 1px #8b5cf6}
 .week-cal .wc-tip{color:#7c3aed;font-size:11px;margin-top:8px;text-align:center}
-.range-cal{position:absolute;z-index:85;background:#fff;border:1px solid #d1d5db;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.16);padding:12px;width:560px;font-size:12px}
-.range-cal .rc-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-.range-cal .rc-nav{display:flex;gap:4px}
-.range-cal .rc-nav button{border:0;background:#f3f4f6;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:12px}
-.range-cal .rc-nav button:hover{background:#e5e7eb}
-.range-cal .rc-tip{color:#7c3aed;font-size:11px}
-.range-cal .rc-month{width:262px}
-.range-cal .rc-title{text-align:center;font-weight:600;font-size:12px;margin-bottom:8px}
-.range-cal .rc-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
-.range-cal .rc-dow{text-align:center;color:#9ca3af;font-size:11px;padding:4px 0}
-.range-cal .rc-day{text-align:center;padding:6px 0;border-radius:4px;cursor:pointer;user-select:none}
-.range-cal .rc-day.rc-hover{background:#ede9fe;color:#5b21b6}
-.range-cal .rc-day.rc-sel{background:#8b5cf6;color:#fff;font-weight:600}
-.range-cal .rc-day.rc-mid{background:#ede9fe;color:#5b21b6}
-.range-cal .rc-day.rc-out{color:#d1d5db}
-.range-cal .rc-day.rc-today{box-shadow:inset 0 0 0 1px #8b5cf6}
-.range-cal .rc-foot{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #eee;margin-top:8px;padding-top:8px;color:#6b7280;font-size:11px}
-.range-cal .rc-foot button{border:1px solid #d1d5db;background:#fff;border-radius:5px;padding:3px 10px;cursor:pointer;font-size:11px}
+/* 统一单月区间日历：点日期框弹出 */
+.dp-date{cursor:pointer}
+.dp-date::-webkit-calendar-picker-indicator{display:none!important}
+.date-picker{position:fixed;z-index:9999;background:#fff;border:1px solid #d1d5db;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:12px;width:286px;font-size:12px;display:none}
+.date-picker .dp-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.date-picker .dp-nav{display:flex;gap:4px}
+.date-picker .dp-nav button{border:0;background:#f3f4f6;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:12px}
+.date-picker .dp-nav button:hover{background:#e5e7eb}
+.date-picker .dp-title{font-weight:600;font-size:13px}
+.date-picker .dp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.date-picker .dp-dow{text-align:center;color:#9ca3af;font-size:11px;padding:4px 0}
+.date-picker .dp-day{text-align:center;padding:7px 0;border-radius:4px;cursor:pointer;user-select:none}
+.date-picker .dp-day.dp-hover{background:#dbeafe;color:#1d4ed8}
+.date-picker .dp-day.dp-sel{background:#2563eb;color:#fff;font-weight:600}
+.date-picker .dp-day.dp-mid{background:#dbeafe;color:#1d4ed8}
+.date-picker .dp-day.dp-out{color:#d1d5db}
+.date-picker .dp-day.dp-today{box-shadow:inset 0 0 0 1px #2563eb}
+.date-picker .dp-foot{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #eee;margin-top:8px;padding-top:8px;color:#6b7280;font-size:11px}
+.date-picker .dp-foot button{border:1px solid #d1d5db;background:#fff;border-radius:5px;padding:3px 10px;cursor:pointer;font-size:11px}
 </style>
 </head>
 <body>
@@ -308,9 +309,9 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
           <div class="board-filters">
             <div class="fgroup" style="min-width:300px"><label>数据日期（区间）</label>
               <div style="display:flex;gap:4px;align-items:center">
-                <input type="date" id="smStart" onchange="onSummaryChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
+                <input type="date" id="smStart" class="dp-date" onclick="openDatePicker(event,'smStart','smEnd','onSummaryChange')" onchange="onSummaryChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
                 <span style="color:#9ca3af">至</span>
-                <input type="date" id="smEnd" onchange="onSummaryChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
+                <input type="date" id="smEnd" class="dp-date" onclick="openDatePicker(event,'smStart','smEnd','onSummaryChange')" onchange="onSummaryChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
               </div>
               <div style="display:flex;gap:4px;margin-top:5px">
                 <button class="btn-ghost" onclick="smPreset('latest')">昨日</button>
@@ -328,13 +329,11 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
         <div id="detailView">        <div class="board-filters">
           <div class="fgroup" style="min-width:300px"><label>数据日期（区间）</label>
             <div style="display:flex;gap:4px;align-items:center">
-              <input type="date" id="fBoardStart" onchange="onRangeChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
+              <input type="date" id="fBoardStart" class="dp-date" onclick="openDatePicker(event,'fBoardStart','fBoardEnd','onRangeChange')" onchange="onRangeChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
               <span style="color:#9ca3af">至</span>
-              <input type="date" id="fBoardEnd" onchange="onRangeChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
-              <button class="btn-ghost" onclick="toggleRangeCal(event)" style="border-color:#2563eb;color:#2563eb" title="点一下起点、再点一下终点，一次选好区间">📆 选区间</button>
+              <input type="date" id="fBoardEnd" class="dp-date" onclick="openDatePicker(event,'fBoardStart','fBoardEnd','onRangeChange')" onchange="onRangeChange()" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;font-size:12px;width:132px">
               <button class="btn-ghost" onclick="toggleWeekCal(event)" style="border-color:#7c3aed;color:#7c3aed" title="按周选：鼠标划过任意一天选中整周">📅 按周</button>
             </div>
-            <div id="rangeCal" class="range-cal" style="display:none"></div>
             <div id="weekCal" class="week-cal" style="display:none"></div>
             <div style="display:flex;gap:4px;margin-top:5px">
               <button class="btn-ghost" onclick="setDatePreset('latest')">昨日</button>
@@ -383,9 +382,9 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
           </div>
           <div class="fgroup" style="min-width:290px"><label>诊断日期（区间）</label>
             <div style="display:flex;gap:4px;align-items:center">
-              <input type="date" id="diagMtStart" onchange="onDiagRangeChange('美团')" style="width:128px;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
+              <input type="date" id="diagMtStart" class="dp-date" onclick="openDatePicker(event,'diagMtStart','diagMtEnd','__cb__diagMt')" onchange="onDiagRangeChange('美团')" style="width:128px;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
               <span style="color:#9ca3af">至</span>
-              <input type="date" id="diagMtEnd" onchange="onDiagRangeChange('美团')" style="width:128px;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
+              <input type="date" id="diagMtEnd" class="dp-date" onclick="openDatePicker(event,'diagMtStart','diagMtEnd','__cb__diagMt')" onchange="onDiagRangeChange('美团')" style="width:128px;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
             </div>
             <div style="display:flex;gap:4px;margin-top:5px">
               <button class="btn-ghost" onclick="setDiagPreset('美团','latest')">昨日</button>
@@ -416,9 +415,9 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
           </div>
           <div class="fgroup" style="min-width:290px"><label>诊断日期（区间）</label>
             <div style="display:flex;gap:4px;align-items:center">
-              <input type="date" id="diagSgStart" onchange="onDiagRangeChange('闪购')" style="width:128px;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
+              <input type="date" id="diagSgStart" class="dp-date" onclick="openDatePicker(event,'diagSgStart','diagSgEnd','__cb__diagSg')" onchange="onDiagRangeChange('闪购')" style="width:128px;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
               <span style="color:#9ca3af">至</span>
-              <input type="date" id="diagSgEnd" onchange="onDiagRangeChange('闪购')" style="width:128px;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
+              <input type="date" id="diagSgEnd" class="dp-date" onclick="openDatePicker(event,'diagSgStart','diagSgEnd','__cb__diagSg')" onchange="onDiagRangeChange('闪购')" style="width:128px;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
             </div>
             <div style="display:flex;gap:4px;margin-top:5px">
               <button class="btn-ghost" onclick="setDiagPreset('闪购','latest')">昨日</button>
@@ -451,8 +450,8 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
           <span class="sync" id="actionStatRange"></span>
         </div>
         <div class="board-filters" style="margin-bottom:10px" id="actionStatCustom">
-          <div class="fgroup"><label>起始日期</label><input type="date" id="astatLo" onchange="onAstatCustom()" style="width:130px;padding:6px;border:1px solid #d1d5db;border-radius:6px;font-size:12px"></div>
-          <div class="fgroup"><label>结束日期</label><input type="date" id="astatHi" onchange="onAstatCustom()" style="width:130px;padding:6px;border:1px solid #d1d5db;border-radius:6px;font-size:12px"></div>
+          <div class="fgroup"><label>起始日期</label><input type="date" id="astatLo" class="dp-date" onclick="openDatePicker(event,'astatLo','astatHi','__cb__astat')" onchange="onAstatCustom()" style="width:130px;padding:6px;border:1px solid #d1d5db;border-radius:6px;font-size:12px"></div>
+          <div class="fgroup"><label>结束日期</label><input type="date" id="astatHi" class="dp-date" onclick="openDatePicker(event,'astatLo','astatHi','__cb__astat')" onchange="onAstatCustom()" style="width:130px;padding:6px;border:1px solid #d1d5db;border-radius:6px;font-size:12px"></div>
           <div class="fgroup" style="align-self:flex-end"><button class="btn-ghost" onclick="setAstatCustom()">按区间统计</button></div>
         </div>
         <div id="actionStatBody"></div>
@@ -481,7 +480,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
                   <button type="button" data-p="week">本周</button>
                   <button type="button" data-p="month">本月</button>
                 </div>
-                <div class="df-range"><span>具体日期</span><input type="date" id="fDateFrom"><span>至</span><input type="date" id="fDateTo"></div>
+                <div class="df-range"><span>具体日期</span><input type="date" id="fDateFrom" class="dp-date" onclick="openDatePicker(event,'fDateFrom','fDateTo','__cb__df')"><span>至</span><input type="date" id="fDateTo" class="dp-date" onclick="openDatePicker(event,'fDateFrom','fDateTo','__cb__df')"></div>
                 <div class="df-hint">只填开始=当天及以后；只填结束=当天及以前；两个都填=区间。</div>
                 <div class="df-foot"><button type="button" onclick="dfClear()">清除</button><button type="button" class="btn primary" onclick="dfApply()">筛选</button></div>
               </div>
@@ -565,6 +564,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="drillMask" class="modal" style="display:none"><div class="box" style="width:720px;max-height:85vh;overflow:auto" id="drillBox"></div></div>
 <div id="modal" class="modal hidden"><div class="box" id="modalBox"></div></div>
+<div id="datePicker" class="date-picker"></div>
 <div id="toast" class="toast"></div>
 
 <script>
@@ -989,57 +989,66 @@ function onRangeChange(){
   if(s&&e&&s>e)toast('起始日期不能晚于结束日期');
   renderBoard();
 }
-// ===== 双月区间日历（点起点→点终点，选完自动应用，不用分别填两个日期框） =====
-let rangeCalState={y:0,m:0},rangePick={start:'',end:''},rangeHover='';
-function toggleRangeCal(e){
-  const cal=$('rangeCal');if(cal.style.display==='block'){cal.style.display='none';return}
-  const wk=$('weekCal');if(wk)wk.style.display='none';
-  const cur=$('fBoardEnd').value||allDatesRaw()[0]||dstr(new Date());
-  const d=parseD(cur);rangeCalState={y:d.getFullYear(),m:d.getMonth()};
-  rangePick={start:'',end:''};rangeHover='';
+// ===== 统一单月区间日历（6处日期区间共用）：点日期框弹出 → 点起点点终点 → 回填并触发回调 =====
+let dpState={y:0,m:0},dpSel={start:'',end:''},dpHover='',dpCtx=null;
+// 带参数的回调包装（诊断/复盘/动作明细）
+function __cb__diagMt(){onDiagRangeChange('美团')}
+function __cb__diagSg(){onDiagRangeChange('闪购')}
+function __cb__astat(){setAstatCustom()}
+function __cb__df(){dfApply()}
+function openDatePicker(e,sId,eId,cbName){
+  if(e&&e.stopPropagation)e.stopPropagation();
+  const cal=$('datePicker');const s=$(sId),el=$(eId);
+  dpCtx={sId,eId,cb:cbName||''};
+  const cur=(el&&el.value)||(s&&s.value)||allDatesRaw()[0]||dstr(new Date());
+  const d=parseD(cur);dpState={y:d.getFullYear(),m:d.getMonth()};
+  dpSel={start:'',end:''};dpHover='';
+  // 预填当前区间作为起点（若有值），但要求用户重新点起点终点，故不预填
   cal.style.display='block';
-  const btn=e&&e.currentTarget?e.currentTarget:document.querySelector('[onclick="toggleRangeCal(event)"]');
-  const anchor=btn?btn.closest('.fgroup'):null;
-  if(btn&&anchor){const r=btn.getBoundingClientRect(),wr=anchor.getBoundingClientRect();
-    let left=(r.left-wr.left)-110; if(left<0)left=0;
-    cal.style.left=left+'px';cal.style.top=(r.bottom-wr.top+4)+'px'}
-  renderRangeCal();
+  const anchor=e&&e.currentTarget?e.currentTarget:(s||el);
+  if(anchor){const r=anchor.getBoundingClientRect();
+    let left=r.left,top=r.bottom+4;
+    if(left+290>window.innerWidth)left=Math.max(4,window.innerWidth-292);
+    if(top+330>window.innerHeight)top=Math.max(4,r.top-336);
+    cal.style.left=Math.max(4,left)+'px';cal.style.top=Math.max(4,top)+'px'}
+  renderDatePicker();
 }
-function rcRenderMonth(y,m){
+function dpGrid(y,m){
   const first=new Date(y,m,1),start=weekStart(first),today=dstr(new Date());
-  let h=`<div class="rc-month"><div class="rc-title">${y}年${m+1}月</div><div class="rc-grid">`;
-  h+=['一','二','三','四','五','六','日'].map(x=>`<div class="rc-dow">${x}</div>`).join('');
-  const lo=rangePick.start,hi=rangePick.end||rangeHover;
+  let h='<div class="dp-grid">'+['一','二','三','四','五','六','日'].map(x=>`<div class="dp-dow">${x}</div>`).join('');
+  const lo=dpSel.start,hi=dpSel.end||dpHover;
   for(let i=0;i<42;i++){
     const d=new Date(start);d.setDate(start.getDate()+i);
     const ds=dstr(d),inMonth=d.getMonth()===m;
-    let cls='rc-day'+(inMonth?'':' rc-out');
-    if(lo&&hi&&ds>=lo&&ds<=hi)cls+=(rangePick.end?' rc-mid':' rc-hover');
-    if(ds===rangePick.start||ds===rangePick.end)cls+=' rc-sel';
-    if(ds===today)cls+=' rc-today';
-    h+=`<div class="${cls}" data-date="${ds}" onmouseenter="rcHover('${ds}')" onclick="rcPick(event,'${ds}')">${d.getDate()}</div>`;
+    let cls='dp-day'+(inMonth?'':' dp-out');
+    if(lo&&hi&&ds>=lo&&ds<=hi)cls+=(dpSel.end?' dp-mid':' dp-hover');
+    if(ds===dpSel.start||ds===dpSel.end)cls+=' dp-sel';
+    if(ds===today)cls+=' dp-today';
+    h+=`<div class="${cls}" data-d="${ds}" onmouseenter="dpHoverDay('${ds}')" onclick="dpPick(event,'${ds}')">${d.getDate()}</div>`;
   }
-  return h+'</div></div>';
+  return h+'</div>';
 }
-function renderRangeCal(){
-  const cal=$('rangeCal');if(!cal||cal.style.display!=='block')return;
-  const {y,m}=rangeCalState,d2=new Date(y,m+1,1);
-  let html=`<div class="rc-head"><div class="rc-nav"><button onclick="rcMonth(event,-12)" title="上一年">«</button><button onclick="rcMonth(event,-1)" title="上一月">‹</button></div><span class="rc-tip">点起点 → 点终点</span><div class="rc-nav"><button onclick="rcMonth(event,1)" title="下一月">›</button><button onclick="rcMonth(event,12)" title="下一年">»</button></div></div>`;
-  html+='<div style="display:flex;gap:12px">'+rcRenderMonth(y,m)+rcRenderMonth(d2.getFullYear(),d2.getMonth())+'</div>';
-  html+=`<div class="rc-foot"><span>${rangePick.start?(rangePick.start+(rangePick.end?' ~ '+rangePick.end:' ~ 点终点')):'— ~ —'}</span><button onclick="closeRangeCal()">取消</button></div>`;
+function renderDatePicker(){
+  const cal=$('datePicker');if(!cal||cal.style.display!=='block')return;
+  const {y,m}=dpState;
+  let html=`<div class="dp-head"><div class="dp-nav"><button onclick="dpMonth(event,-12)" title="上一年">«</button><button onclick="dpMonth(event,-1)" title="上一月">‹</button></div><span class="dp-title">${y}年${m+1}月</span><div class="dp-nav"><button onclick="dpMonth(event,1)" title="下一月">›</button><button onclick="dpMonth(event,12)" title="下一年">»</button></div></div>`;
+  html+=dpGrid(y,m);
+  html+=`<div class="dp-foot"><span>${dpSel.start?(dpSel.start+(dpSel.end?' ~ '+dpSel.end:' ~ 点终点')):'点起点 → 点终点'}</span><button onclick="dpCancel(event)">取消</button></div>`;
   cal.innerHTML=html;
 }
-function rcMonth(e,delta){if(e&&e.stopPropagation)e.stopPropagation();const d=new Date(rangeCalState.y,rangeCalState.m+delta,1);rangeCalState={y:d.getFullYear(),m:d.getMonth()};renderRangeCal()}
-function rcHover(ds){if(rangePick.start&&!rangePick.end&&rangeHover!==ds){rangeHover=ds;renderRangeCal()}}
-function closeRangeCal(){$('rangeCal').style.display='none';rangeHover=''}
-function rcPick(e,ds){
+function dpMonth(e,delta){if(e&&e.stopPropagation)e.stopPropagation();const d=new Date(dpState.y,dpState.m+delta,1);dpState={y:d.getFullYear(),m:d.getMonth()};renderDatePicker()}
+function dpHoverDay(ds){if(dpSel.start&&!dpSel.end&&dpHover!==ds){dpHover=ds;renderDatePicker()}}
+function dpCancel(e){if(e&&e.stopPropagation)e.stopPropagation();$('datePicker').style.display='none';dpHover=''}
+function dpFire(){if(!dpCtx||!dpCtx.cb)return;try{if(typeof window[dpCtx.cb]==='function')window[dpCtx.cb]()}catch(err){console.warn('dpFire',err)}}
+function dpPick(e,ds){
   if(e&&e.stopPropagation)e.stopPropagation();
-  if(!rangePick.start||rangePick.end){rangePick={start:ds,end:''};rangeHover='';renderRangeCal();return}
-  if(ds<rangePick.start){rangePick={start:ds,end:rangePick.start}}else{rangePick.end=ds}
-  $('fBoardStart').value=rangePick.start;$('fBoardEnd').value=rangePick.end;
-  closeRangeCal();onRangeChange();
+  if(!dpSel.start||dpSel.end){dpSel={start:ds,end:''};dpHover='';renderDatePicker();return}
+  if(ds<dpSel.start){dpSel={start:ds,end:dpSel.start}}else{dpSel.end=ds}
+  if(dpCtx){const s=$(dpCtx.sId),el=$(dpCtx.eId);if(s)s.value=dpSel.start;if(el)el.value=dpSel.end}
+  $('datePicker').style.display='none';dpHover='';
+  dpFire();
 }
-document.addEventListener('click',e=>{const cal=$('rangeCal');if(cal&&cal.style.display==='block'&&!cal.contains(e.target)&&!e.target.closest('[onclick*="toggleRangeCal"]'))closeRangeCal()});
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.dp-date'))return;const cal=$('datePicker');if(cal&&cal.style.display==='block'&&!cal.contains(e.target)){cal.style.display='none';dpHover=''}});
 
 // ===== 按周选择日历（hover高亮整周，点击选周一~周日） =====
 let weekCalState={y:0,m:0};
