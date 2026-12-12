@@ -2731,16 +2731,19 @@ async function delAction(id){
 $('batchTodo').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能批量导入');return}openBatchTodoModal()};
 $('addTodo').onclick=()=>{
   openModal(`<h2>新建待办</h2>
+    <div class="row"><label>日期</label><input type="date" id="qDate" value="${today()}"></div>
+    <div class="row"><label>截止日</label><input type="date" id="qDue" value="${today()}"></div>
     ${storeSearchRow('qStore','',true)}
     <div class="row"><label>平台</label><select id="qPlat"><option>美团</option><option>闪购</option></select></div>
-    <div class="row"><label>事项</label><input id="qTitle" placeholder="如：看满减活动上线后7天单量"></div>
-    <div class="row"><label>截止日</label><input type="date" id="qDue" value="${today()}"></div>
+    <div class="row"><label>事项</label><textarea id="qTitle" placeholder="如：看满减活动上线后7天单量"></textarea></div>
     <div class="row"><label>责任人</label><input id="qAssignee" value="${esc(me.name)}"></div>
     <div class="row"><label>备注</label><textarea id="qNote"></textarea></div>
     <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveTodo()">保存</button></div>`);
 };
 async function saveTodo(){
+  const qDate=$('qDate')?$('qDate').value:'';
   const d={store_name:$('qStore').value,platform:$('qPlat').value,title:$('qTitle').value.trim(),due_date:$('qDue').value||null,assignee:$('qAssignee').value.trim(),status:'待办',note:$('qNote').value.trim()};
+  if(qDate)d.created_at=qDate+'T12:00:00';  // 弹窗「日期」写入建档时间（中午12点，避免时区跨天）
   if(!d.store_name||!d.title){toast('门店和事项必填');return}
   try{const [row]=await api('wy_todos',{method:'POST',body:JSON.stringify(d)});
     pushUndo('新建待办·'+d.store_name.replace('芋圆壹号',''),[opDelete('wy_todos',row.id)],[opInsert('wy_todos',row)]);
