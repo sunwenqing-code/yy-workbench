@@ -2259,6 +2259,12 @@ function aStatRows(){
     &&(aStatPlat==='all'||a.platform===aStatPlat)
     &&a.act_date>=r.lo&&a.act_date<=r.hi);
 }
+// 按归一化店名查门店类型（跨平台，档案权威）；全平台统计时也能判出直营/代理
+function storeTypeAny(name){
+  const k=normStore(name);
+  const m=stores.find(x=>x.city_type&&normStore(x.store_name)===k);
+  return m?m.city_type:'';
+}
 function renderActionStats(){
   const box=$('actionStatBody');if(!box)return;
   const r=actionStatRange();
@@ -2275,6 +2281,9 @@ function renderActionStats(){
     const list=byStore[st], n=list.length, disp=storeLabel[st];
     const types=[...new Set(list.map(a=>a.act_type))].join('/');
     const open=aStatOpenStore===st;
+    // 直营/代理标签（门店档案权威，跨平台查）
+    const ctype=storeTypeAny(disp);
+    const ctBadge=ctype?`<span class="badge ${ctype==='直营'?'green':'amber'}" style="font-size:10px;padding:1px 7px;vertical-align:middle">${ctype==='直营'?'直营':'代理'}</span>`:'';
     // 头部平台分布：全平台时显示 美团N·闪购M
     let platSummary='';
     if(allPlat){
@@ -2294,7 +2303,7 @@ function renderActionStats(){
       }
     }
     html+=`<div class="card" style="margin:0;padding:10px 12px;cursor:pointer;border-color:${n>=3?'#fca5a5':'var(--line)'}" onclick="toggleActionStatStore('${esc(st).replace(/'/g,"\\'")}')">
-      <div style="font-size:13px;font-weight:600">${esc(disp.replace('芋圆壹号',''))} <span class="badge blue">${n} 条</span></div>
+      <div style="font-size:13px;font-weight:600">${esc(disp.replace('芋圆壹号',''))} ${ctBadge} <span class="badge blue">${n} 条</span></div>
       ${platSummary}
       <div class="muted" style="font-size:11px;margin-top:4px">${esc(types)}</div>
       ${detail}
