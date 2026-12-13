@@ -195,6 +195,15 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 .diag-kpi .lbl{font-size:12px;color:var(--muted)}
 .diag-kpi .val{font-size:20px;font-weight:600;color:#1f2937;margin:3px 0}
 .diag-kpi .cmp{font-size:11px}
+.diag-kpi.clickable{cursor:pointer;transition:all .15s;position:relative}
+.diag-kpi.clickable:hover{border-color:#818cf8;background:#f5f3ff;box-shadow:0 2px 10px rgba(99,102,241,.14)}
+.diag-kpi.clickable:after{content:'↗ 构成';position:absolute;top:8px;right:9px;font-size:10px;color:#7c3aed;opacity:.75}
+.drill-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.drill-tbl th{background:#f8fafc;color:#4b5563;font-weight:600;text-align:left;padding:8px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+.drill-tbl td{padding:8px 9px;border-bottom:1px solid #f1f5f9;vertical-align:top;line-height:1.5}
+.drill-tbl tr.weak td{background:#fff7f7}
+.drill-tbl tr.weak td:first-child{border-left:3px solid #dc2626}
+.drill-act{font-size:11px;color:#92400e;line-height:1.6}
 .diag-funnel{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .diag-fstep{background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:10px 14px;text-align:center;min-width:110px}
 .diag-fstep .n{font-size:16px;font-weight:600;color:#3730a3}
@@ -2035,6 +2044,33 @@ function diagMetric(plat,store,def,curDates,period){
 // 水位档位文字（对外版只用这个，不出现具体别店数值）
 function waterLabel(pct){if(pct==null)return '暂无对比';if(pct>=90)return '优于约'+pct+'%门店（领先）';if(pct>=70)return '优于约'+pct+'%门店（较好）';if(pct>=40)return '优于约'+pct+'%门店（中等）';if(pct>=20)return '优于约'+pct+'%门店（偏弱）';return '优于约'+pct+'%门店（需重点调优）'}
 
+// ===== 店铺分下钻口径（与深度诊断引擎「体验与评分」块同源）=====
+// good=1 越大越好；good=-1 越小越好（负向指标翻转水位与环比后再判拖后腿）
+const MT_SCORE_SUBS=[
+  {name:'商品质量分',good:1,act:'商品主图/描述与实物对齐，下架差评集中的 SKU，TOP 商品补齐规格图'},
+  {name:'商品满意度',good:1,act:'复盘差评集中单品的口味稳定性，统一配方与出餐 SOP'},
+  {name:'包装满意度',good:1,act:'换防漏餐盒+封口贴，甜品类加保温/保冷措施'},
+  {name:'服务体验分',good:1,act:'服务体验分由消息回复率与食品安全负反馈率构成，优先修下面两项'},
+  {name:'消息回复率',good:1,act:'开自动回复兜底+人工跟进，回复率提到95%以上'},
+  {name:'食品安全负反馈率',good:-1,act:'查负反馈明细追源头（变质/异物/过期），当天整改并反馈平台'},
+  {name:'出餐完成上报率',good:1,act:'出餐即上报，避免系统误判超时；高峰前提前备餐、错峰出餐'},
+  {name:'优质商品率',good:1,act:'优化主图与详情，下架零动销/差评集中的 SKU，集中资源打爆款'},
+  {name:'基础营业时长',good:1,act:'延长营业时段或增设营业段，覆盖早餐/夜宵流量'}
+];
+const SG_SCORE_SUBS=[
+  {name:'满意度得分',good:1,act:'满意度是味道+包装+服务的综合结果，先修下面拖后腿的子项'},
+  {name:'味道得分',good:1,act:'复盘差评集中单品的口味稳定性，统一配方与出餐 SOP'},
+  {name:'包装得分',good:1,act:'换防漏餐盒+封口贴，甜品类加保温/保冷措施'},
+  {name:'近60日差评人工回复率',good:1,act:'差评24小时内回复+补偿券，争取改评'},
+  {name:'近60日差评率',good:-1,act:'逐条看差评关键词（慢/漏/洒/口味），按频次最高的先整改'},
+  {name:'投诉订单数',good:-1,act:'投诉单当天联系用户解决并记录原因，重复问题追责到具体环节'},
+  {name:'出餐超时订单数',good:-1,act:'高峰前备餐、错峰出餐；核对出餐时长设置，避免系统判超时'}
+];
+const SCORE_DRILL={
+  '美团':{'店铺分':MT_SCORE_SUBS,'综合体验分':MT_SCORE_SUBS},
+  '闪购':{'店铺评分':SG_SCORE_SUBS}
+};
+
 // ===== 深度诊断引擎：把指标串成业务链，逐环归因 + 给可执行动作 =====
 // 核心逻辑：营收=订单量×客单价；订单量=曝光×进店率×下单率；再看新老客/补贴效率/体验分
 function buildDeepDiagnosis(plat,store,curDates,period,defs){
@@ -2204,7 +2240,9 @@ function renderDiag(plat){
   const dateLabel=curDates[0]+(curDates.length>1?' ~ '+curDates[curDates.length-1]:'');
   const defs=METRIC_DEFS[plat],isOut=diagMode[plat]==='out';
   // 6层数据准备
-  const coreNames=plat==='美团'?['订单收入','有效订单','顾客实付','曝光人数','入店人数','入店转化率','下单转化率','客单价','实付单均价']:['营业额','有效订单','曝光人数','进店人数','进店转化率','下单转化率','单均实付','单均收入','动销率'];
+  const coreNames=plat==='美团'
+    ?['订单收入','有效订单','顾客实付','曝光人数','入店人数','入店转化率','下单转化率','客单价','实付单均价','店铺分','综合体验分']
+    :['营业额','有效订单','曝光人数','进店人数','进店转化率','下单转化率','单均实付','单均收入','动销率','店铺评分'];
   const core=coreNames.map(n=>defs.find(d=>d.n===n)).filter(Boolean).map(def=>({def,...diagMetric(plat,store,def,curDates,period)}));
   // 漏斗
   const funnelNames=plat==='美团'?['曝光人数','入店人数','下单人数','有效订单']:['曝光人数','进店人数','下单人数','有效订单'];
@@ -2223,7 +2261,10 @@ function renderDiag(plat){
     const val=fmtMetric(x.def,x.v);
     const cmp=isOut?`<span class="cmp" style="color:#7c3aed">${waterLabel(x.pct)}</span>`
       :`<span class="cmp">${x.mom==null?'<span class="muted">环比-</span>':`<span class="${x.mom>0?'up':'down'}">${x.mom>0?'+':''}${(x.mom*100).toFixed(1)}${isRateDef(x.def)?'pp':'%'}</span>`}　<span style="color:#7c3aed">${waterLabel(x.pct)}</span></span>`;
-    html+=`<div class="diag-kpi"><div class="lbl">${esc(x.def.n)}</div><div class="val">${val}</div>${cmp}</div>`;
+    const isScore=!!(SCORE_DRILL[plat]&&SCORE_DRILL[plat][x.def.n]);
+    const q=s=>JSON.stringify(s).replace(/"/g,'&quot;');
+    const clk=isScore?` onclick="openScoreDrill(${q(plat)},${q(store)},${q(curDates)},${q(period)},${q(x.def.n)})" title="点击查看构成指标"`:'';
+    html+=`<div class="diag-kpi${isScore?' clickable':''}"${clk}><div class="lbl">${esc(x.def.n)}</div><div class="val">${val}</div>${cmp}</div>`;
   });
   html+='</div></div>';
   // 层3：漏斗下钻
@@ -2261,6 +2302,47 @@ function renderDiag(plat){
   });
   html+='</tbody></table></div></details></div>';
   box.innerHTML=html;
+}
+// 点核心仪表盘的店铺分卡片 → 弹出构成指标明细（本期值/环比/水位/拖后腿/建议）
+function openScoreDrill(plat,store,curDates,period,mainName){
+  const defs=METRIC_DEFS[plat],mainDef=defs.find(d=>d.n===mainName),box=$('drillBox');
+  if(!box||!mainDef){toast('未找到该指标定义');return}
+  const isOut=diagMode[plat]==='out';
+  const m=diagMetric(plat,store,mainDef,curDates,period);
+  const dateLabel=curDates[0]+(curDates.length>1?' ~ '+curDates[curDates.length-1]:'');
+  const momFmt=(x,d)=>x==null?'-':(x>0?'+':'')+(x*100).toFixed(1)+(isRateDef(d||mainDef)?'pp':'%');
+  const subs=(SCORE_DRILL[plat]&&SCORE_DRILL[plat][mainName])||[];
+  const items=subs.map(s=>{
+    const d=defs.find(x=>x.n===s.name);if(!d)return null;
+    const r=diagMetric(plat,store,d,curDates,period);
+    const effPct=r.pct==null?null:(s.good===1?r.pct:100-r.pct);
+    const effMom=r.mom==null?null:(s.good===1?r.mom:-r.mom);
+    const weak=(effPct!=null&&effPct<40)||(effMom!=null&&effMom<-0.1);
+    return Object.assign({},s,{d,r,effPct,effMom,weak});
+  }).filter(Boolean).sort((a,b)=>(a.effPct==null?100:a.effPct)-(b.effPct==null?100:b.effPct));
+  const weakCount=items.filter(x=>x.weak).length;
+  let h=`<h2 style="margin-bottom:4px">${esc(mainName)}构成 · ${esc(store.replace('芋圆壹号',''))}</h2>
+    <div class="diag-note" style="margin-bottom:12px">${esc(dateLabel)} · ${esc(period)}环比 · ${isOut?'对外截图版':'内部版'}　按拖后腿程度从高到低排列</div>
+    <div style="display:flex;gap:22px;align-items:center;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:8px;padding:12px 16px;margin-bottom:14px">
+      <div><div style="font-size:11px;color:#6b7280">本期${esc(mainName)}</div><div style="font-size:24px;font-weight:600;color:#3730a3">${fmtMetric(mainDef,m.v)}</div></div>
+      ${isOut?'':`<div><div style="font-size:11px;color:#6b7280">环比</div><div class="${m.mom==null?'':(m.mom>=0?'up':'down')}" style="font-size:15px">${momFmt(m.mom,mainDef)}</div></div>`}
+      <div><div style="font-size:11px;color:#6b7280">水位</div><div style="font-size:13px;color:#7c3aed">${waterLabel(m.pct)}</div></div>
+      <div style="margin-left:auto;font-size:12px;color:${weakCount?'#b91c1c':'#15803d'}">${weakCount?weakCount+' 项子指标拖后腿':'子指标整体健康'}</div>
+    </div>`;
+  if(!items.length)h+='<div class="diag-note">暂无配置的子指标</div>';
+  else{
+    h+=`<table class="drill-tbl"><thead><tr><th>影响指标</th><th>本期值</th>${isOut?'':'<th>环比</th>'}<th>水位</th><th>状态</th><th style="min-width:230px">整改建议</th></tr></thead><tbody>`;
+    items.forEach(x=>{
+      const status=x.weak?'<span class="badge red">拖后腿</span>':(x.effPct!=null&&x.effPct>=70?'<span class="badge green">较好</span>':'<span class="badge amber">一般</span>');
+      const momDisp=x.r.mom==null?'-':`<span class="${x.effMom>=0?'up':'down'}">${momFmt(x.good===-1?-x.r.mom:x.r.mom,x.d)}</span>`;
+      h+=`<tr class="${x.weak?'weak':''}"><td><b>${esc(x.name)}</b>${x.good===-1?'<div style="font-size:10px;color:#9ca3af">越低越好 · 已翻转口径</div>':''}</td><td>${fmtMetric(x.d,x.r.v)}</td>${isOut?'':`<td>${momDisp}</td>`}<td style="color:#7c3aed;font-size:11px">${waterLabel(x.effPct)}</td><td>${status}</td><td class="drill-act">${isOut?'—':esc(x.act)}</td></tr>`;
+    });
+    h+='</tbody></table>';
+  }
+  h+=`<div class="diag-note" style="margin-top:12px">拖后腿判定：水位低于约40%门店，或环比恶化超10%。负向指标（如差评率、投诉数）已翻转后再判定与展示。</div>
+    <div class="acts" style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn" onclick="$('drillMask').style.display='none'">关闭</button></div>`;
+  box.innerHTML=h;
+  $('drillMask').style.display='flex';
 }
 function copyDiagText(plat){
   const c=diagCfg(plat),store=$(c.store).value,period=$(c.period).value;
@@ -2750,6 +2832,7 @@ function openModal(html){
 }
 function closeModal(){$('modal').classList.add('hidden')}
 $('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal()});
+$('drillMask').addEventListener('click',e=>{if(e.target===$('drillMask'))$('drillMask').style.display='none'});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=$('drillMask');if(d&&d.style.display!=='none'){d.style.display='none';return}if(!$('modal').classList.contains('hidden'))closeModal()});
 
 // ===== 账号：改自己密码 / 管理员账号管理 =====
