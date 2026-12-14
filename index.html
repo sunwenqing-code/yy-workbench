@@ -371,6 +371,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
               </div>
             </div>
           </div>
+          <button class="btn" onclick="exportBoardExcel()" title="导出当前筛选结果为Excel（按板块分Sheet，值/环比分列）" style="border-color:#7c3aed;color:#7c3aed">⬇ 导出Excel</button>
           <button class="btn-ghost hidden" id="clearSortBtn" onclick="clearSort()" title="取消当前排序">取消排序</button>
           <button class="btn-ghost" onclick="clearBoardFilters()">清空筛选</button>
         </div>
@@ -1754,6 +1755,7 @@ const SUPER_GROUPS={
   ]
 };
 let sortState={metric:'',dir:'desc'}, colFilter={};
+let boardExportCache=null;  // 渲染时同步缓存的导出数据（当前筛选/排序结果，确保导出=所见）
 // 合计行口径（关键，别搞错）：
 //  - sum/combo（数）：各店各天原始值求和
 //  - ratio/combo_ratio（率）：分子总和 ÷ 分母总和（不是各店率的平均！）
@@ -1811,6 +1813,10 @@ function renderBoard(){
   for(const r of rows)if(byStore[r.store_name])byStore[r.store_name].push(r);
   // 列筛选
   stores=stores.filter(st=>applyColFilter(st,defs,byStore,curDates,period,mds));
+  // 导出缓存：与本次渲染共用同一份筛选后的 stores / gdefs / 排序结果
+  const expGroups=[];
+  const expNum=(d,v)=>{if(v==null)return '';if(isRateDef(d))return Math.round(normRate(v)*10000)/100;if(isDecimalDef(d))return Math.round(v*100)/100;return Math.round(v)};
+  const expMom=(d,m)=>m==null?'':Math.round(m*10000)/100;  // 率型的m是pp小数差，*100即pp；数值型*100即%
   // 三大板块
   const groups=SUPER_GROUPS[curPlat]||[];
   let html=`<div style="font-size:12px;color:var(--muted);margin-bottom:8px">${curPlat} · 本期 <b style="color:var(--purple)">${dateLabel}</b>（${curDates.length}天） · ${groups.length} 板块 · ${stores.length} 店　环比：<b style="color:var(--purple)">${period}</b>（对比前移1${period==='日'?'天':period==='周'?'周':'月'}同天数）　<span style="color:#dc2626">红=需调优</span> <span style="color:#16a34a">绿=改善</span> <span style="color:#f59e0b">★=重点</span></div>`;
@@ -1868,7 +1874,25 @@ function renderBoard(){
       html+='</tr>';
     }
     html+='</tbody></table></div></div>';
+    // —— 导出数据收集（与本次渲染共用 stores/sorted/gdefs，保证所见即所得）——
+    const expHead=['商家ID','门店','城市类型'];
+    gdefs.forEach(d=>{expHead.push(d.n, d.n+'·环比('+(isRateDef(d)?'pp':'%')+')')});
+    const expRows=[];
+    // 合计行
+    const expTot=['','合计（'+stores.length+'店）',''];
+    gdefs.forEach(d=>{expTot.push(expNum(d,totalVal(d,stores,byStore,curDates)),expMom(d,totalMom(d,stores,byStore,period,mds)))});
+    expRows.push(expTot);
+    // 门店行（按页面当前排序 sorted）
+    for(const st of sorted){
+      const row=[storeIdOf(curPlat,st)||'',st,storeCity(st)];
+      for(const d of gdefs){
+        row.push(expNum(d,cellVal(byStore,st,d,curDates)), expMom(d,momVal(byStore,st,d,period,mds)));
+      }
+      expRows.push(row);
+    }
+    expGroups.push({name:grp.name,head:expHead,rows:expRows});
   }
+  boardExportCache={plat:curPlat,dateLabel,period,groups:expGroups};
   // ===== 优先诊断清单：跨全部板块按问题分排序，列出最该诊断的商家 =====
   html+=renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds);
   el.className='';el.innerHTML=html;
@@ -1937,6 +1961,25 @@ function exportPriorityDiag(){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
   a.download='优先诊断清单_'+curPlat+'_'+today()+'.csv';a.click();URL.revokeObjectURL(a.href);
   toast('清单已导出');
+}
+// 导出数据看板当前筛选结果为 xlsx：每个板块一个 sheet，值/环比分列、纯数字
+function exportBoardExcel(){
+  if(!boardExportCache||!boardExportCache.groups.length){toast('暂无可导出的数据，请先上传原始数据');return}
+  const {plat,dateLabel,period,groups}=boardExportCache;
+  if(typeof XLSX==='undefined'){toast('表格组件未加载，无法导出');return}
+  const wb=XLSX.utils.book_new();
+  groups.forEach(g=>{
+    const ws=XLSX.utils.aoa_to_sheet([g.head,...g.rows]);
+    // 列宽：ID 16 / 门店 30 / 城市类型 10 / 其余 15
+    ws['!cols']=g.head.map((h,i)=>({wch:i===0?16:i===1?30:i===2?10:15}));
+    // sheet 名 ≤31 字符且去掉非法字符
+    let sn=(plat+'_'+g.name).replace(/[\\/\?\*\[\]:]/g,'_').slice(0,31);
+    XLSX.utils.book_append_sheet(wb,ws,sn);
+  });
+  // 文件名带平台+日期区间+环比口径
+  const fn='数据看板_'+plat+'_'+dateLabel.replace(/[^\d\-~]/g,'')+'_'+period+'环比.xlsx';
+  XLSX.writeFile(wb,fn);
+  toast('已导出 '+groups.length+' 个板块（'+groups.reduce((a,g)=>a+g.rows.length-1,0)+' 行门店）');
 }
 function setPriSort(mode){
   if(priSort.mode===mode)priSort.dir=priSort.dir==='desc'?'asc':'desc';
