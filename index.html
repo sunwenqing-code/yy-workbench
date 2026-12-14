@@ -1344,9 +1344,10 @@ async function uploadRaw(file,plat){
 function toggleMsStore(){const d=$('ms-store-dropdown');d.style.display=d.style.display==='block'?'none':'block'}
 function setMsStoreAll(v){selStores=v?new Set(allStoresRaw()):new Set();syncMs();renderBoard()}
 function allStoresRaw(){return[...new Set(rawData.filter(r=>r.platform===curPlat).map(r=>r.store_name))].sort()}
-// 门店ID映射：从原始数据 fields 提取，按「平台|归一化店名」索引（美团=门店id，闪购=门店编号）
+// 门店ID映射（看板用）：从原始数据 fields 提取，按「平台|归一化店名」索引（美团=门店id，闪购=门店编号）
+// 注意：下方批量导入处的 storeIdMap(plat) 返回结构相反（ID→店名），两者必须不同名，否则后者覆盖前者导致看板ID全空
 // 不缓存：rawData 异步加载，缓存可能在数据就绪前被写成空；1920行实时遍历代价可忽略
-function storeIdMap(){
+function storeIdByNameMap(){
   const m={};
   for(const r of rawData){
     let f=r.fields;if(typeof f==='string'){try{f=JSON.parse(f)}catch(e){continue}}
@@ -1359,7 +1360,7 @@ function storeIdMap(){
 }
 function storeIdOf(platform,storeName){
   if(!rawData.length)return '';
-  const map=storeIdMap(),k=platform+'|'+normStore(storeName);
+  const map=storeIdByNameMap(),k=platform+'|'+normStore(storeName);
   return map[k]||'';
 }
 function updateMsTrigger(){
