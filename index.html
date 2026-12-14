@@ -332,6 +332,9 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
             </div>
             <div class="fgroup"><label>对比周期</label><select id="smPeriod" onchange="renderSummary()"><option value="日">日环比</option><option value="周">周环比</option><option value="月">月环比</option></select></div>
             <div class="fgroup"><label>门店（两平台通用）</label><span id="smMS-host"></span></div>
+            <div class="fgroup"><label>省份</label><select id="dgProvince" onchange="setRegionF('province',this.value)"><option value="">全部</option></select></div>
+            <div class="fgroup"><label>地级市</label><select id="dgCity" onchange="setRegionF('city',this.value)"><option value="">全部</option></select></div>
+            <div class="fgroup"><label>关注门店（商户ID）</label><button class="btn" onclick="openFocusModal()" style="margin-top:1px">👁 关注门店</button></div>
           </div>
           <div id="summaryContent"></div>
         </div>
@@ -356,6 +359,9 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
             <label style="display:flex;align-items:center;gap:4px;margin-top:5px;font-size:11px;color:var(--muted);cursor:pointer"><input type="checkbox" id="autoPeriodOnWeek" onchange="toggleAutoPeriod(this.checked)" style="cursor:pointer">选整周自动切周环比</label>
           </div>
           <div class="fgroup"><label>城市类型</label><select id="fCityType" onchange="renderBoard()"><option value="">全部</option><option>直营</option><option>代理商</option></select></div>
+          <div class="fgroup"><label>省份</label><select id="fProvince" onchange="setRegionF('province',this.value)"><option value="">全部</option></select></div>
+          <div class="fgroup"><label>地级市</label><select id="fCityRegion" onchange="setRegionF('city',this.value)"><option value="">全部</option></select></div>
+          <div class="fgroup"><label>关注门店（商户ID）</label><button class="btn" id="focusBtn" onclick="openFocusModal()" style="margin-top:1px">👁 关注门店</button></div>
           <div class="fgroup"><label>门店（可多选）</label>
             <div class="ms-wrap" id="ms-store-wrap"><div class="ms-trigger" id="ms-store-trigger" onclick="toggleMsStore()"><span id="ms-store-label">全部门店</span><span class="ms-caret">▼</span></div>
               <div class="ms-dropdown" id="ms-store-dropdown">
@@ -403,6 +409,8 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
               <button class="btn-ghost" onclick="setDiagPreset('美团','all')">全部</button>
             </div>
           </div>
+          <div class="fgroup"><label>省份</label><select id="dsProvince" onchange="setRegionF('province',this.value)"><option value="">全部</option></select></div>
+          <div class="fgroup"><label>地级市</label><select id="dsCity" onchange="setRegionF('city',this.value)"><option value="">全部</option></select></div>
           <div class="fgroup"><label>对比周期</label><select id="diagMtPeriod" onchange="renderDiag('美团')"><option value="日">日环比</option><option value="周">周环比</option><option value="月">月环比</option></select></div>
         </div>
       </div>
@@ -436,6 +444,8 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
               <button class="btn-ghost" onclick="setDiagPreset('闪购','all')">全部</button>
             </div>
           </div>
+          <div class="fgroup"><label>省份</label><select id="dsProvinceSg" onchange="setRegionF('province',this.value)"><option value="">全部</option></select></div>
+          <div class="fgroup"><label>地级市</label><select id="dsCitySg" onchange="setRegionF('city',this.value)"><option value="">全部</option></select></div>
           <div class="fgroup"><label>对比周期</label><select id="diagSgPeriod" onchange="renderDiag('闪购')"><option value="日">日环比</option><option value="周">周环比</option><option value="月">月环比</option></select></div>
         </div>
       </div>
@@ -548,7 +558,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
           <div class="spacer"></div>
           <span class="sync">共 <span id="storeCount">0</span> 条门店档案（24店 × 2平台）</span>
         </div>
-        <div class="sync" style="margin-bottom:10px">提示：城市类型、负责人可点「编辑」直接改；导入 CSV 按「门店+平台」更新已有或新增。</div>
+        <div class="sync" style="margin-bottom:10px">提示：城市类型、省份、地级市、负责人可点「编辑」直接改；导入 CSV 按「门店+平台」更新已有或新增。</div>
         <div class="bulk-bar" id="storeBulk">
           <input type="checkbox" id="storeAll" onchange="toggleAllSel('store',this.checked)" title="全选/取消当前筛选结果">
           <span>批量：<b class="cnt" id="storeSelN">0</b> 条已选</span>
@@ -556,7 +566,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
           <button class="btn danger" id="storeDelBtn" disabled onclick="bulkDelete('store')">批量删除</button>
           <button class="btn" onclick="clearSel('store')">取消选择</button>
         </div>
-        <table><thead><tr><th class="ck">选</th><th>门店</th><th>商户ID</th><th>平台</th><th>城市类型</th><th>负责人</th><th>备注</th><th></th></tr></thead><tbody id="storeBody"></tbody></table>
+        <table><thead><tr><th class="ck">选</th><th>门店</th><th>商户ID</th><th>平台</th><th>省份</th><th>地级市</th><th>城市类型</th><th>负责人</th><th>备注</th><th></th></tr></thead><tbody id="storeBody"></tbody></table>
       </div>
       <div class="card" style="background:#f9fafb">
         <div style="font-size:13px;color:var(--muted);margin-bottom:8px">数据导入（二期接入）</div>
@@ -650,6 +660,7 @@ async function loadAll(){
     try{initDiag('美团');initDiag('闪购')}catch(e){console.error('诊断初始化失败',e)}
   }catch(e){if(seq===loadAllSeq)toast('加载失败：'+e.message.slice(0,80))}
   if(seq!==loadAllSeq)return;  // 被新加载取代：不渲染旧结果
+  try{updateRegionDropdowns()}catch(e){}
   renderAll();renderBoard();
   try{renderDiag('美团');renderDiag('闪购')}catch(e){}
   loadDiagStatus();  // 异步拉云端诊断状态（表未建则静默用本地）
@@ -684,9 +695,92 @@ function subscribe(){
   });
 }
 function myStores(){return (me.role==='admin'||me.scope==='all')?null:new Set(me.stores)}
+function myStores(){return (me.role==='admin'||me.scope==='all')?null:new Set(me.stores)}
 function visible(s){const m=myStores();return !m||m.has(s)}
 
-function renderAll(){renderActions();renderTodos();renderStores();renderFilters();renderKPI();renderBoard();renderActionStats()}
+// ===== 关注门店（按商户ID批量导入的白名单）+ 省份/城市筛选 =====
+// 关注名单存本地：这是「自己想看的商户」，不写云端、不影响同事
+let focusCfg={ids:[],names:[],updated:''};
+try{focusCfg=JSON.parse(localStorage.getItem('wy_focus_stores')||'{"ids":[],"names":[],"updated":""}')}catch(e){}
+function saveFocusCfg(){try{localStorage.setItem('wy_focus_stores',JSON.stringify(focusCfg))}catch(e){}}
+// 返回归一化门店名集合；空表示不筛选（看全部）
+function focusNames(){return focusCfg.names&&focusCfg.names.length?new Set(focusCfg.names.map(n=>normStore(n))):null}
+function focusMatch(storeName){const f=focusNames();return !f||f.has(normStore(storeName))}
+// 省份/城市筛选：看板、门店档案、诊断页三处下拉共享同一状态，改一处全部联动
+let regionF={province:'',city:''};
+function filtProvince(){return regionF.province}
+function filtCityRegion(){return regionF.city}
+function setRegionF(kind,val){
+  regionF[kind]=val||'';
+  // 同步到所有同名下拉
+  ['fProvince','dgProvince','dsProvince','dsProvinceSg'].forEach(id=>{const e=$(id);if(e)e.value=regionF.province});
+  ['fCityRegion','dgCity','dsCity','dsCitySg'].forEach(id=>{const e=$(id);if(e)e.value=regionF.city});
+  renderAll();renderBoard();renderSummary();
+  try{initDiag('美团');initDiag('闪购');renderDiag('美团');renderDiag('闪购')}catch(e){}
+  updateRegionDropdowns();
+}
+// 用门店档案里已有的省份/城市填充所有下拉，保留当前选中
+function updateRegionDropdowns(){
+  const ps=[...new Set(stores.map(s=>s.province).filter(Boolean))].sort();
+  const cs=[...new Set(stores.map(s=>s.city).filter(Boolean))].sort();
+  const fill=(ids,vals,cur)=>ids.forEach(id=>{const e=$(id);if(!e)return;
+    e.innerHTML='<option value="">'+(vals.length?'全部':'待导入')+'</option>'+vals.map(v=>`<option ${v===cur?'selected':''}>${esc(v)}</option>`).join('');});
+  fill(['fProvince','dgProvince','dsProvince','dsProvinceSg'],ps,regionF.province);
+  fill(['fCityRegion','dgCity','dsCity','dsCitySg'],cs,regionF.city);
+}
+// 按归一化店名跨平台查档案的省份/地级市（档案权威）
+function storeRegion(name,field){
+  const m=stores.find(x=>normStore(x.store_name)===normStore(name)&&x[field]);
+  return m?m[field]:'';
+}
+function regionMatch(storeName){
+  const pv=filtProvince(),ct=filtCityRegion();
+  if(pv&&storeRegion(storeName,'province')!==pv)return false;
+  if(ct&&storeRegion(storeName,'city')!==ct)return false;
+  return true;
+}
+// 打开「批量导入商户ID · 关注门店」弹窗（复用 batchResolve 解析）
+function openFocusModal(){
+  const idfMt=Object.keys(storeIdMap('美团')).length, idfSg=Object.keys(storeIdMap('闪购')).length;
+  openModal(`<h2>批量导入商户ID · 只看这些门店</h2>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.7">粘贴商户ID（一行一个，支持从 Excel 复制一列），自动识别美团/闪购并匹配到门店。<b>只对当前浏览器生效</b>，不影响同事。设置后数据看板、动作、待办都只显示这些门店。</div>
+    <div class="row"><label>商户ID</label><textarea id="fIds" rows="7" placeholder="每行一个ID，如：\n30448195\n33850593" oninput="previewFocus()"></textarea></div>
+    <div id="fPreview" style="font-size:12px;margin:8px 0;padding:8px;background:#f8fafc;border-radius:6px;min-height:30px">等待输入商户ID…</div>
+    <div id="fCurrent" style="font-size:12px;margin:8px 0;padding:8px;background:#f5f3ff;border-radius:6px;color:#5b21b6"></div>
+    <div class="acts"><button class="btn" onclick="clearFocus()">清空关注</button><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveFocus()">设为关注门店</button></div>`);
+  updateFocusCurrent();
+}
+function updateFocusCurrent(){
+  const el=$('fCurrent');if(!el)return;
+  const f=focusNames();
+  el.innerHTML=f?`<b>当前关注：</b>${f.size} 家门店　<span style="color:#7c3aed">（看板/动作/待办已只显示这批店）</span>`:'<b>当前关注：</b>未设置，显示全部门店';
+}
+function previewFocus(){
+  const ids=($('fIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  $('fPreview').innerHTML=batchPreviewHtml('auto',ids);
+}
+function saveFocus(){
+  const ids=($('fIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  if(!ids.length){toast('请先粘贴商户ID');return}
+  const resolved=batchResolve('auto',ids).filter(Boolean);
+  if(!resolved.length){toast('没匹配到门店，请检查商户ID');return}
+  const names=[...new Set(resolved.map(x=>x.name))];
+  focusCfg={ids:[...new Set(resolved.map(x=>x.id))],names,updated:new Date().toISOString()};
+  saveFocusLocal();closeModal();toast(`已关注 ${names.length} 家门店`);
+}
+function saveFocusLocal(){saveFocusCfg();renderAll();renderBoard();renderSummary();renderDiag('美团');renderDiag('闪购')}
+function clearFocus(){
+  focusCfg={ids:[],names:[],updated:''};saveFocusLocal();closeModal();toast('已清空，恢复显示全部门店');
+}
+function renderFocusBtn(){
+  const b=$('focusBtn');if(!b)return;
+  const f=focusNames();
+  b.textContent=f?`👁 关注 ${f.size} 店`:'👁 关注门店';
+  b.style.borderColor=f?'#7c3aed':'';b.style.color=f?'#7c3aed':'';
+}
+
+
+function renderAll(){renderActions();renderTodos();renderStores();renderFilters();renderKPI();renderBoard();renderActionStats();renderFocusBtn()}
 
 // ===== 批量选择/删除（动作/待办/门店） =====
 const sel={action:new Set(),todo:new Set(),store:new Set()};
@@ -1435,7 +1529,7 @@ function smDates(){
   const lo=s||all[all.length-1],hi=e||all[0];
   return all.filter(d=>d>=lo&&d<=hi).sort();
 }
-function smRows(plat){const ids=multiStoreCfg.summary.sel;return rawData.filter(r=>r.platform===plat&&(!ids.size||ids.has(r.store_name)||[...ids].some(x=>normStore(x)===normStore(r.store_name))))}
+function smRows(plat){const ids=multiStoreCfg.summary.sel;return rawData.filter(r=>r.platform===plat&&(!ids.size||ids.has(r.store_name)||[...ids].some(x=>normStore(x)===normStore(r.store_name)))&&focusMatch(r.store_name)&&regionMatch(r.store_name))}
 function smVal(plat,dates,metric){const rows=smRows(plat).filter(r=>dates.includes(r.data_date));
   return rows.reduce((a,r)=>{const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;return a+(metric==='order'?Number(f['有效订单']||0):Number(f[smField(plat)]||0))},0);
 }
@@ -1642,6 +1736,7 @@ function clearBoardFilters(){
   selStores=new Set(); colFilter={}; sortState={metric:'',dir:'desc'};
   if($('fCityType'))$('fCityType').value='';
   if($('fPeriod'))$('fPeriod').value='日';
+  regionF={province:'',city:''};updateRegionDropdowns();
   setDatePreset('latest');  // 日期回到最新日
   syncMs();renderBoard();
 }
@@ -1711,7 +1806,7 @@ function renderBoard(){
   const curDates=selectedDates();          // 本期：选定区间内实际有数据的日期
   const mds={日:periodRange('日'),周:periodRange('周'),月:periodRange('月')};
   const dateLabel=curDates.length?(curDates[0]+(curDates.length>1?' ~ '+curDates[curDates.length-1]:'')):'无数据';
-  let stores=allStoresRaw().filter(st=>(!selStores.size||selStores.has(st))&&(!cityF||storeCity(st)===cityF));
+  let stores=allStoresRaw().filter(st=>(!selStores.size||selStores.has(st))&&(!cityF||storeCity(st)===cityF)&&focusMatch(st)&&regionMatch(st));
   const byStore={};for(const st of allStoresRaw())byStore[st]=[];
   for(const r of rows)if(byStore[r.store_name])byStore[r.store_name].push(r);
   // 列筛选
@@ -2011,7 +2106,7 @@ function setDiagPreset(plat,p){
 }
 function initDiag(plat){
   const c=diagCfg(plat);const s=$(c.store),bs=$(c.start),be=$(c.end);if(!s||!bs||!be)return;
-  const list=[...new Set(rawData.filter(r=>r.platform===plat).map(r=>r.store_name))].sort();
+  const list=[...new Set(rawData.filter(r=>r.platform===plat).map(r=>r.store_name))].filter(st=>regionMatch(st)).sort();
   diagStoreList[plat]=list;
   const cur=s.value;
   const kw=($(c.search).value||'').trim();
@@ -2577,6 +2672,7 @@ document.addEventListener('click',e=>{const w=$('dfWrap');if(w&&!w.contains(e.ta
 function filteredActions(){
   const fp=$('fPlatform').value, fst=$('fStatus').value, q=$('fSearch').value.trim();
   return acts.filter(a=>visible(a.store_name)
+    &&focusMatch(a.store_name)
     &&dfMatchDate(a)
     &&msMatch('action',a.store_name)&&(fp==='all'||a.platform===fp)&&(fst==='all'||a.status===fst)
     &&(!q||(a.content||'').includes(q)||(a.store_name||'').includes(q)));
@@ -2604,7 +2700,7 @@ function renderActions(){
 function renderTodos(){
   const fs=$('tStatus').value, fa=$('tAssignee').value;
   const t=today();
-  const rows=todos.filter(x=>visible(x.store_name)&&msMatch('todo',x.store_name)&&(fs==='all'||x.status===fs)&&(fa==='all'||x.assignee===fa));
+  const rows=todos.filter(x=>visible(x.store_name)&&focusMatch(x.store_name)&&msMatch('todo',x.store_name)&&(fs==='all'||x.status===fs)&&(fa==='all'||x.assignee===fa));
   $('todoBody').innerHTML=rows.length?rows.map(x=>{
     const late=x.due_date&&x.due_date<t&&x.status!=='已完成';
     return `<tr><td class="ck"><input type="checkbox" class="rowSel" data-id="${x.id}" ${sel.todo.has(x.id)?'checked':''} onchange="toggleSel('todo',${x.id},this.checked)"></td>
@@ -2617,7 +2713,7 @@ function renderTodos(){
   syncBulkBar('todo',rows);
 }
 function renderStores(){
-  const rows=stores.filter(s=>visible(s.store_name));
+  const rows=stores.filter(s=>visible(s.store_name)&&regionMatch(s.store_name));
   $('storeCount').textContent=rows.length;
   const canEdit=me&&me.role==='admin';
   $('storeBody').innerHTML=rows.length?rows.map(s=>`<tr>
@@ -2625,10 +2721,11 @@ function renderStores(){
     <td>${esc(s.store_name)}</td>
     <td style="font-family:monospace;font-size:11px;color:var(--muted)">${esc(storeIdOf(s.platform,s.store_name)||'-')}</td>
     <td><span class="badge ${s.platform==='美团'?'amber':'blue'}">${esc(s.platform)}</span></td>
+    <td>${esc(s.province||'-')}</td><td>${esc(s.city||'-')}</td>
     <td><span class="badge ${s.city_type==='直营'?'green':'amber'}">${esc(s.city_type)}</span></td>
     <td>${esc(s.owner||'-')}</td><td>${esc(s.note||'')}</td>
     <td>${canEdit?`<button class="btn" style="padding:3px 8px" onclick="editStore(${s.id})">编辑</button> <button class="btn danger" style="padding:3px 8px" onclick="delStore(${s.id})">删</button>`:''}</td>
-    </tr>`).join(''):'<tr><td colspan="8" class="empty">暂无门店档案</td></tr>';
+    </tr>`).join(''):'<tr><td colspan="10" class="empty">暂无门店档案</td></tr>';
   syncBulkBar('store',rows);
 }
 function storeForm(s){
@@ -2636,6 +2733,8 @@ function storeForm(s){
   return `<h2>${s.id?'编辑':'新增'}门店</h2>
     <div class="row"><label>门店名</label><input id="sName" value="${esc(s.store_name||'')}" placeholder="如：芋圆壹号(东阳六石店)"></div>
     <div class="row"><label>平台</label><select id="sPlat"><option ${s.platform==='美团'?'selected':''}>美团</option><option ${s.platform==='闪购'?'selected':''}>闪购</option></select></div>
+    <div class="row"><label>省份</label><input id="sProvince" value="${esc(s.province||'')}" placeholder="如：浙江省"></div>
+    <div class="row"><label>地级市</label><input id="sCity" value="${esc(s.city||'')}" placeholder="如：温州市"></div>
     <div class="row"><label>城市类型</label><select id="sType"><option ${s.city_type==='直营'?'selected':''}>直营</option><option ${s.city_type==='代理商'?'selected':''}>代理商</option></select></div>
     <div class="row"><label>负责人</label><input id="sOwner" value="${esc(s.owner||'')}"></div>
     <div class="row"><label>备注</label><textarea id="sNote">${esc(s.note||'')}</textarea></div>
@@ -2643,7 +2742,7 @@ function storeForm(s){
 }
 function editStore(id){const s=stores.find(x=>x.id===id);if(s)openModal(storeForm(s))}
 async function saveStore(id){
-  const d={store_name:$('sName').value.trim(),platform:$('sPlat').value,city_type:$('sType').value,owner:$('sOwner').value.trim(),note:$('sNote').value.trim(),updated_at:new Date().toISOString()};
+  const d={store_name:$('sName').value.trim(),platform:$('sPlat').value,province:$('sProvince').value.trim(),city:$('sCity').value.trim(),city_type:$('sType').value,owner:$('sOwner').value.trim(),note:$('sNote').value.trim(),updated_at:new Date().toISOString()};
   if(!d.store_name){toast('门店名必填');return}
   try{
     if(id) await api('wy_stores?id=eq.'+id,{method:'PATCH',body:JSON.stringify(d)});
@@ -2658,7 +2757,7 @@ async function delStore(id){
   catch(e){toast('删除失败：'+e.message.slice(0,120))}
 }
 function downloadTemplate(){
-  const csv='\ufeffstore_name,platform,city_type,owner,note\n示例门店(示例店),美团,直营,,\n示例门店(示例店),闪购,代理商,,\n';
+  const csv='\ufeffstore_name,platform,province,city,city_type,owner,note\n示例门店(示例店),美团,浙江省,温州市,直营,,\n示例门店(示例店),闪购,浙江省,温州市,代理商,,\n';
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='门店档案导入模板.csv';a.click();
 }
 function parseCSV(text){
@@ -2671,7 +2770,7 @@ async function importStoresCSV(file){
   if(!rows.length||!rows[0].store_name){toast('CSV格式不对，需含store_name列');return}
   let ok=0,fail=0;
   for(const r of rows){
-    const d={store_name:r.store_name,platform:r.platform||'美团',city_type:r.city_type||'直营',owner:r.owner||'',note:r.note||'',updated_at:new Date().toISOString()};
+    const d={store_name:r.store_name,platform:r.platform||'美团',province:r.province||'',city:r.city||'',city_type:r.city_type||'直营',owner:r.owner||'',note:r.note||'',updated_at:new Date().toISOString()};
     try{
       const ex=stores.find(s=>s.store_name===d.store_name&&s.platform===d.platform);
       if(ex) await api('wy_stores?id=eq.'+ex.id,{method:'PATCH',body:JSON.stringify(d)});
