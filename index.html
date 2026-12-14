@@ -1875,24 +1875,19 @@ function renderBoard(){
     }
     html+='</tbody></table></div></div>';
     // —— 导出数据收集（与本次渲染共用 stores/sorted/gdefs，保证所见即所得）——
-    const expHead=['商家ID','门店','城市类型'];
-    gdefs.forEach(d=>{expHead.push(d.n, d.n+'·环比('+(isRateDef(d)?'pp':'%')+')')});
-    const expRows=[];
-    // 合计行
+    // 按「门店」索引存值，供横向宽表把3个板块按同一家店拼成一行
+    const expDefs=gdefs.map(d=>({n:d.n,rate:isRateDef(d)}));
     const expTot=['','合计（'+stores.length+'店）',''];
     gdefs.forEach(d=>{expTot.push(expNum(d,totalVal(d,stores,byStore,curDates)),expMom(d,totalMom(d,stores,byStore,period,mds)))});
-    expRows.push(expTot);
-    // 门店行（按页面当前排序 sorted）
-    for(const st of sorted){
-      const row=[storeIdOf(curPlat,st)||'',st,storeCity(st)];
-      for(const d of gdefs){
-        row.push(expNum(d,cellVal(byStore,st,d,curDates)), expMom(d,momVal(byStore,st,d,period,mds)));
-      }
-      expRows.push(row);
+    const expMap={};  // 店 → [值,环比,值,环比...]
+    for(const st of stores){
+      const row=[];
+      for(const d of gdefs)row.push(expNum(d,cellVal(byStore,st,d,curDates)), expMom(d,momVal(byStore,st,d,period,mds)));
+      expMap[st]=row;
     }
-    expGroups.push({name:grp.name,head:expHead,rows:expRows});
+    expGroups.push({name:grp.name,defs:expDefs,total:expTot,map:expMap});
   }
-  boardExportCache={plat:curPlat,dateLabel,period,groups:expGroups};
+  boardExportCache={plat:curPlat,dateLabel,period,groups:expGroups,storeList:[...stores]};
   // ===== 优先诊断清单：跨全部板块按问题分排序，列出最该诊断的商家 =====
   html+=renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds);
   el.className='';el.innerHTML=html;
@@ -1962,24 +1957,34 @@ function exportPriorityDiag(){
   a.download='优先诊断清单_'+curPlat+'_'+today()+'.csv';a.click();URL.revokeObjectURL(a.href);
   toast('清单已导出');
 }
-// 导出数据看板当前筛选结果为 xlsx：每个板块一个 sheet，值/环比分列、纯数字
+// 导出数据看板当前筛选结果为 xlsx：3个板块横向拼成一个宽表（一行=一店，值/环比分列，纯数字），顶部一行合计
 function exportBoardExcel(){
   if(!boardExportCache||!boardExportCache.groups.length){toast('暂无可导出的数据，请先上传原始数据');return}
-  const {plat,dateLabel,period,groups}=boardExportCache;
+  const {plat,dateLabel,period,groups,storeList}=boardExportCache;
   if(typeof XLSX==='undefined'){toast('表格组件未加载，无法导出');return}
+  // 表头：商家ID/门店/城市类型 + 各板块所有指标（值、环比交替）；指标名前带板块序号避免重名
+  const head=['商家ID','门店','城市类型'];
+  groups.forEach((g,gi)=>g.defs.forEach(d=>{
+    head.push('['+(gi+1)+']'+d.n, '['+(gi+1)+']'+d.n+'·环比('+(d.rate?'pp':'%')+')');
+  }));
+  // 合计行：取第一个板块的合计（含ID/门店/城市三列），其余板块只拼数值
+  const total=[...groups[0].total];
+  groups.forEach((g,gi)=>{if(gi>0)total.push(...g.total.slice(3))});
+  // 门店行：按统一门店清单，逐板块按店名取该店的值
+  const rows=[head,total];
+  for(const st of storeList){
+    const row=[storeIdOf(plat,st)||'',st,storeCity(st)];
+    for(const g of groups)row.push(...(g.map[st]||g.defs.map(()=>'')));
+    rows.push(row);
+  }
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols']=head.map((h,i)=>({wch:i===0?16:i===1?30:i===2?10:14}));
+  ws['!freeze']={xSplit:3,ySplit:2};  // 冻结前三列+前两行
   const wb=XLSX.utils.book_new();
-  groups.forEach(g=>{
-    const ws=XLSX.utils.aoa_to_sheet([g.head,...g.rows]);
-    // 列宽：ID 16 / 门店 30 / 城市类型 10 / 其余 15
-    ws['!cols']=g.head.map((h,i)=>({wch:i===0?16:i===1?30:i===2?10:15}));
-    // sheet 名 ≤31 字符且去掉非法字符
-    let sn=(plat+'_'+g.name).replace(/[\\/\?\*\[\]:]/g,'_').slice(0,31);
-    XLSX.utils.book_append_sheet(wb,ws,sn);
-  });
-  // 文件名带平台+日期区间+环比口径
+  XLSX.utils.book_append_sheet(wb,ws,'数据看板');
   const fn='数据看板_'+plat+'_'+dateLabel.replace(/[^\d\-~]/g,'')+'_'+period+'环比.xlsx';
   XLSX.writeFile(wb,fn);
-  toast('已导出 '+groups.length+' 个板块（'+groups.reduce((a,g)=>a+g.rows.length-1,0)+' 行门店）');
+  toast('已导出 1 个宽表（'+storeList.length+' 家店 × '+(head.length-3)+' 列指标）');
 }
 function setPriSort(mode){
   if(priSort.mode===mode)priSort.dir=priSort.dir==='desc'?'asc':'desc';
