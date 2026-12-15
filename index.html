@@ -75,7 +75,7 @@ tr:hover td{background:#fafbff}
 .mod-table th{background:#fafafa;color:var(--muted);font-weight:500}
 .mod-table th:first-child,.mod-table td:first-child{text-align:left}
 .mod-table tr:hover td{background:#f9fafb}
-.up{color:#16a34a;font-weight:600}.down{color:#dc2626;font-weight:600}
+.up{color:#dc2626;font-weight:600}.down{color:#16a34a;font-weight:600}
 .bad1{color:#ea580c;font-weight:600}.bad2{color:#dc2626;font-weight:700;background:#fee2e2;padding:0 3px;border-radius:3px}
 .good2{color:#16a34a;font-weight:700}
 .attr-box{background:#fffbeb;border-top:1px solid #fde68a;padding:8px 12px;font-size:12px}
@@ -1539,10 +1539,10 @@ function smShift(dates,period){ // 本期日期按周期前移，返回对比日
 }
 function smPct(cur,prev){if(prev==null||prev===0)return null;return cur/prev-1}
 function smFmt(v,isMoney){if(v==null)return '-';return isMoney?'¥'+v.toLocaleString('zh-CN',{maximumFractionDigits:0}):Math.round(v).toLocaleString('zh-CN')}
-function smMomHtml(p,isMoney){if(p==null)return '<span class="muted">-</span>';const cls=p>0?'up':(p<0?'down':'');return `<span class="${cls}" style="color:${p>0?'#16a34a':(p<0?'#dc2626':'#6b7280')};font-size:11px">${p>0?'+':''}${(p*100).toFixed(1)}%</span>`}
+function smMomHtml(p,isMoney){if(p==null)return '<span class="muted">-</span>';const cls=p>0?'up':(p<0?'down':'');return `<span class="${cls}" style="color:${p>0?'#dc2626':(p<0?'#16a34a':'#6b7280')};font-size:11px">${p>0?'+':''}${(p*100).toFixed(1)}%</span>`}
 function smDeltaHtml(c,pv,isMoney){ // 绝对值变化 = 本期 - 上期，与环比同源
   if(!pv)return '<span class="muted">持平</span>';
-  const d=c-pv;const col=d>0?'#16a34a':(d<0?'#dc2626':'#6b7280');
+  const d=c-pv;const col=d>0?'#dc2626':(d<0?'#16a34a':'#6b7280');
   const sign=d>0?'+':(d<0?'-':'');
   const v=isMoney?('¥'+Math.round(Math.abs(d)).toLocaleString('zh-CN')):Math.round(Math.abs(d)).toLocaleString('zh-CN');
   return `<span style="color:${col}">${sign}${v}</span>`;
@@ -1625,7 +1625,7 @@ function renderSummary(){
   ];
   const mf=(g,v)=>{if(v==null)return '-';if(g.f===1)return Math.round(v).toLocaleString('zh-CN');if(g.f===2)return Number(v).toFixed(2);if(g.f===3)return (v*100).toFixed(2)+'%';return Math.round(v).toLocaleString('zh-CN')};
   const mcmp=(g,c,p)=>{if(c==null||p==null)return null;return g.pp?(c-p):(p?c/p-1:null)}; // 率型用pp差，其余用百分比
-  const mcell=(g,c,p)=>{const d=mcmp(g,c,p);if(d==null)return '<span class="muted">-</span>';const col=d>0?'#16a34a':(d<0?'#dc2626':'#6b7280');return `<span style="color:${col};font-size:11px">${d>0?'+':''}${(d*100).toFixed(1)}${g.pp?'pp':'%'}</span>`};
+  const mcell=(g,c,p)=>{const d=mcmp(g,c,p);if(d==null)return '<span class="muted">-</span>';const col=d>0?'#dc2626':(d<0?'#16a34a':'#6b7280');return `<span style="color:${col};font-size:11px">${d>0?'+':''}${(d*100).toFixed(1)}${g.pp?'pp':'%'}</span>`};
   // 逐日：本期 + 周前移 + 月前移
   const daily=dates.map(ds=>{
     const c=smAggMetrics(plats,[ds]),w=smAggMetrics(plats,[smShiftDay(ds,'周')]),m=smAggMetrics(plats,[smShiftDay(ds,'月')]);
@@ -1887,7 +1887,7 @@ function renderBoard(){
   const expMom=(d,m)=>m==null?'':Math.round(m*10000)/100;  // 率型的m是pp小数差，*100即pp；数值型*100即%
   // 三大板块
   const groups=SUPER_GROUPS[curPlat]||[];
-  let html=`<div style="font-size:12px;color:var(--muted);margin-bottom:8px">${curPlat} · 本期 <b style="color:var(--purple)">${dateLabel}</b>（${curDates.length}天） · ${groups.length} 板块 · ${stores.length} 店　环比：<b style="color:var(--purple)">${period}</b>（对比前移1${period==='日'?'天':period==='周'?'周':'月'}同天数）　<span style="color:#dc2626">红=需调优</span> <span style="color:#16a34a">绿=改善</span> <span style="color:#f59e0b">★=重点</span></div>`;
+  let html=`<div style="font-size:12px;color:var(--muted);margin-bottom:8px">${curPlat} · 本期 <b style="color:var(--purple)">${dateLabel}</b>（${curDates.length}天） · ${groups.length} 板块 · ${stores.length} 店　环比：<b style="color:var(--purple)">${period}</b>（对比前移1${period==='日'?'天':period==='周'?'周':'月'}同天数）　环比数字 <span style="color:#dc2626">红=涨</span>/<span style="color:#16a34a">绿=跌</span>　<span style="color:#b91c1c">红底=需调优</span> <span style="color:#15803d">加粗绿=改善</span> <span style="color:#f59e0b">★=重点</span></div>`;
   for(const grp of groups){
     const gdefs=defs.filter(d=>grp.mods.includes(d.m));
     if(!gdefs.length)continue;
