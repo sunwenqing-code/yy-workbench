@@ -615,11 +615,13 @@ async function login(){
     const r=await fetch(SUPA_URL+'/rest/v1/rpc/wy_login',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_name:name,p_pass:pass})});
     const res=await r.json();
     if(!res.ok){$('loginErr').textContent='姓名或密码不对';return}
-    me={name:res.name,role:res.role,stores:Array.isArray(res.stores)?res.stores:[],token:res.token||'',scope:res.scope||'all'};
+    me={name:res.name,role:res.role,stores:Array.isArray(res.stores)?res.stores:[],token:res.token||'',scope:res.scope||'all',can_upload:res.can_upload===true};
     sb=supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:{'x-wy-token':(me.token||'')}}});
     $('login').classList.add('hidden');$('app').classList.remove('hidden');
     $('whoami').textContent=me.name+(me.role==='admin'?' · 管理员':' · 成员');
     $('adminBtn').style.display=me.role==='admin'?'':'none';
+    const canUp=me.role==='admin'||me.can_upload===true;
+    $('upMt').style.display=$('upSg').style.display=canUp?'':'none';
     await loadAll(); subscribe();
   }catch(e){
     const isFetch=/fetch|network|Failed/i.test(e.message||'');
@@ -639,7 +641,15 @@ async function loadAll(){
   try{
     const [a,t,st,mb]=await Promise.all([api('wy_actions?order=act_date.desc&limit=5000'),api('wy_todos?order=due_date&limit=5000'),api('wy_stores?order=store_name'),api('wy_members?select=name,role,stores,scope,active')]);
     if(seq!==loadAllSeq)return;  // 已有更新的加载在跑，丢弃这次结果
-    acts=a;todos=t;stores=st;members=mb;
+    // can_upload 单独取：补丁未跑时字段不存在，静默降级为全员不可上传，不影响主流程
+    let mb2=mb.map(x=>({...x,can_upload:false}));
+    try{
+      const flags=await api('wy_members?select=name,can_upload');
+      if(seq!==loadAllSeq)return;
+      const fm={};flags.forEach(x=>fm[x.name]=x.can_upload===true);
+      mb2=mb.map(x=>({...x,can_upload:fm[x.name]===true}));
+    }catch(e){/* 字段不存在：保持默认 false */}
+    acts=a;todos=t;stores=st;members=mb2;
     // Supabase 单次最多返回1000行，分页拉取全量；用局部数组避免并发叠加
     let allRows=[];
     for(let off=0;off<20000;off+=1000){
@@ -3084,6 +3094,7 @@ function openAdminModal(){
     <td>${m.scope==='own'?'仅负责门店':'全部门店'}</td>
     <td style="font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((m.stores||[]).join('、'))}">${esc((m.stores||[]).join('、'))||'—'}</td>
     <td>${m.active===false?'<span class="badge gray">已停用</span>':'<span class="badge green">正常</span>'}</td>
+    <td>${m.can_upload?'<span class="badge green">可上传</span>':'<span class="badge gray">不可上传</span>'}</td>
     <td style="white-space:nowrap">
       <button class="btn" style="padding:3px 8px;font-size:11px" onclick="openEditMember('${esc(m.name)}')">编辑</button>
       <button class="btn" style="padding:3px 8px;font-size:11px" onclick="openResetPwd('${esc(m.name)}')">重置密码</button>
@@ -3093,7 +3104,7 @@ function openAdminModal(){
   openModal(`<h2>账号管理</h2>
     <div style="margin-bottom:10px"><button class="btn primary" onclick="openAddMember()">+ 新建账号</button></div>
     <div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px">
-    <table style="width:100%;font-size:12px"><thead><tr><th>姓名</th><th>角色</th><th>数据范围</th><th>负责门店</th><th>状态</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="empty">暂无成员</td></tr>'}</tbody></table>
+    <table style="width:100%;font-size:12px"><thead><tr><th>姓名</th><th>角色</th><th>数据范围</th><th>负责门店</th><th>状态</th><th>上传权限</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="7" class="empty">暂无成员</td></tr>'}</tbody></table>
     </div>
     <div class="acts"><button class="btn" onclick="closeModal()">关闭</button></div>`);
 }
@@ -3105,6 +3116,7 @@ function openAddMember(){
     <div class="row"><label>角色</label><select id="mArole"><option value="member">成员</option><option value="admin">管理员</option></select></div>
     <div class="row"><label>数据范围</label><select id="mAscope" onchange="toggleStoreBox('mAscope','mAstoreBox')"><option value="all">全部门店</option><option value="own">仅负责门店</option></select></div>
     <div class="row" id="mAstoreBox" style="display:none;flex-wrap:wrap"><label style="align-self:flex-start">负责门店</label><div style="flex:1;max-height:130px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px">${storeOpts||'<span style="font-size:11px;color:var(--muted)">门店档案为空</span>'}</div></div>
+    <div class="row"><label>上传权限</label><label style="font-weight:400;font-size:12px"><input type="checkbox" id="mAupload"> 允许上传美团/闪购数据源（默认关闭，管理员天生可上传）</label></div>
     <div class="acts"><button class="btn" onclick="openAdminModal()">返回</button><button class="btn primary" onclick="saveNewMember()">创建</button></div>`);
 }
 function toggleStoreBox(scopeId,boxId){$(boxId).style.display=$(scopeId).value==='own'?'flex':'none'}
@@ -3117,6 +3129,10 @@ async function saveNewMember(){
   if(scope==='own'&&!stores.length){toast('请至少勾选一家负责门店');return}
   try{
     await rpcFn('wy_admin_add',{p_name:name,p_pass:pass,p_role:role,p_scope:scope,p_stores:stores});
+    if($('mAupload').checked){
+      try{await rpcFn('wy_admin_set_upload',{p_name:name,p_can_upload:true})}
+      catch(e){toast('账号已建，但上传权限设置失败：'+errmsg(e))}
+    }
     await loadAll();openAdminModal();toast('账号已创建：'+name);
   }catch(e){toast('创建失败：'+errmsg(e))}
 }
@@ -3127,6 +3143,7 @@ function openEditMember(name){
     <div class="row"><label>角色</label><select id="mErole"><option value="member" ${m.role!=='admin'?'selected':''}>成员</option><option value="admin" ${m.role==='admin'?'selected':''}>管理员</option></select></div>
     <div class="row"><label>数据范围</label><select id="mEscope" onchange="toggleStoreBox('mEscope','mEstoreBox')"><option value="all" ${m.scope!=='own'?'selected':''}>全部门店</option><option value="own" ${m.scope==='own'?'selected':''}>仅负责门店</option></select></div>
     <div class="row" id="mEstoreBox" style="display:${m.scope==='own'?'flex':'none'};flex-wrap:wrap"><label style="align-self:flex-start">负责门店</label><div style="flex:1;max-height:130px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px">${storeOpts}</div></div>
+    <div class="row"><label>上传权限</label><label style="font-weight:400;font-size:12px"><input type="checkbox" id="mEupload" ${m.can_upload?'checked':''}> 允许上传美团/闪购数据源（管理员天生可上传，此处不影响管理员）</label></div>
     <div class="acts"><button class="btn" onclick="openAdminModal()">返回</button><button class="btn primary" onclick="saveEditMember('${esc(name)}')">保存</button></div>`);
 }
 async function saveEditMember(name){
@@ -3135,6 +3152,7 @@ async function saveEditMember(name){
   if(scope==='own'&&!stores.length){toast('请至少勾选一家负责门店');return}
   try{
     await rpcFn('wy_admin_set',{p_name:name,p_active:active,p_role:role,p_scope:scope,p_stores:stores});
+    await rpcFn('wy_admin_set_upload',{p_name:name,p_can_upload:$('mEupload').checked});
     await loadAll();openAdminModal();toast('已保存');
   }catch(e){toast('保存失败：'+errmsg(e))}
 }
@@ -3321,8 +3339,8 @@ document.querySelectorAll('#dfQuick button').forEach(b=>b.addEventListener('clic
 // 初始口径：与复盘统计默认「本周」对齐，避免上方统计和下方明细数量对不上
 dfMode='week';dfFrom='';dfTo='';dfSync();setAstatTabUI();
 ['tStatus','tAssignee'].forEach(id=>$(id).addEventListener('change',()=>{sel.todo.clear();renderTodos()}));
-$('upMt').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能上传数据');return}$('fileMt').click()};
-$('upSg').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能上传数据');return}$('fileSg').click()};
+$('upMt').onclick=()=>{if(me.role!=='admin'&&me.can_upload!==true){toast('没有上传数据源权限，请联系管理员开通');return}$('fileMt').click()};
+$('upSg').onclick=()=>{if(me.role!=='admin'&&me.can_upload!==true){toast('没有上传数据源权限，请联系管理员开通');return}$('fileSg').click()};
 let uploading=false;
 $('fileMt').onchange=e=>{if(e.target.files[0]&&!uploading){uploading=true;uploadRaw(e.target.files[0],'美团').finally(()=>uploading=false)}e.target.value=''};
 $('fileSg').onchange=e=>{if(e.target.files[0]&&!uploading){uploading=true;uploadRaw(e.target.files[0],'闪购').finally(()=>uploading=false)}e.target.value=''};
