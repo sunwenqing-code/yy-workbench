@@ -1625,7 +1625,7 @@ function renderSummary(){
   ];
   const mf=(g,v)=>{if(v==null)return '-';if(g.f===1)return Math.round(v).toLocaleString('zh-CN');if(g.f===2)return Number(v).toFixed(2);if(g.f===3)return (v*100).toFixed(2)+'%';return Math.round(v).toLocaleString('zh-CN')};
   const mcmp=(g,c,p)=>{if(c==null||p==null)return null;return g.pp?(c-p):(p?c/p-1:null)}; // 率型用pp差，其余用百分比
-  const mcell=(g,v,c,p)=>{const d=mcmp(g,c,p);if(d==null)return '<span class="muted">-</span>';const col=d>0?'#16a34a':(d<0?'#dc2626':'#6b7280');return `<span style="color:${col};font-size:11px">${d>0?'+':''}${(d*100).toFixed(1)}${g.pp?'pp':'%'}</span>`};
+  const mcell=(g,c,p)=>{const d=mcmp(g,c,p);if(d==null)return '<span class="muted">-</span>';const col=d>0?'#16a34a':(d<0?'#dc2626':'#6b7280');return `<span style="color:${col};font-size:11px">${d>0?'+':''}${(d*100).toFixed(1)}${g.pp?'pp':'%'}</span>`};
   // 逐日：本期 + 周前移 + 月前移
   const daily=dates.map(ds=>{
     const c=smAggMetrics(plats,[ds]),w=smAggMetrics(plats,[smShiftDay(ds,'周')]),m=smAggMetrics(plats,[smShiftDay(ds,'月')]);
