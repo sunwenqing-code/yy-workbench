@@ -934,6 +934,7 @@ const METRIC_DEFS={
   "美团":[
   {"m": "门店营收", "n": "优惠前总额", "k": "sum", "f": "优惠前总额"},
   {"m": "门店营收", "n": "订单收入", "k": "sum", "f": "订单收入"},
+  {"m": "营收评分", "n": "综合体验分", "k": "last", "f": "综合体验分"},
   {"m": "门店营收", "n": "顾客实付", "k": "sum", "f": "顾客实付"},
   {"m": "门店营收", "n": "补贴及支出（重算）", "k": "combo", "c": ["商家活动支出", "公益捐款", "其它支出", "平台服务费(含佣金和配送服务费)"]},
   {"m": "门店营收", "n": "平台服务费", "k": "sum", "f": "平台服务费(含佣金和配送服务费)"},
@@ -967,21 +968,30 @@ const METRIC_DEFS={
   {"m": "补贴分析", "n": "活动补贴率", "k": "ratio", "a": "活动补贴", "b": "优惠前总额"},
   {"m": "补贴分析", "n": "商家活动支出率", "k": "ratio", "a": "商家活动支出", "b": "优惠前总额"},
   {"m": "补贴分析", "n": "平台活动补贴率", "k": "ratio", "a": "平台活动补贴", "b": "优惠前总额"},
-  {"m": "体验分析", "n": "店铺分", "k": "last", "f": "店铺分"},
-  {"m": "体验分析", "n": "综合体验分", "k": "last", "f": "综合体验分"},
-  {"m": "体验分析", "n": "商品质量分", "k": "last", "f": "商品质量分"},
-  {"m": "体验分析", "n": "服务体验分", "k": "last", "f": "服务体验分"},
-  {"m": "体验分析", "n": "商品满意度", "k": "last", "f": "商品满意度"},
-  {"m": "体验分析", "n": "包装满意度", "k": "last", "f": "包装满意度"},
-  {"m": "体验分析", "n": "基础营业时长", "k": "last", "f": "基础营业时长"},
-  {"m": "体验分析", "n": "食品安全负反馈率", "k": "last", "f": "食品安全负反馈率"},
-  {"m": "体验分析", "n": "消息回复率", "k": "last", "f": "消息回复率"},
-  {"m": "体验分析", "n": "优质商品率", "k": "last", "f": "优质商品率"},
-  {"m": "体验分析", "n": "出餐完成上报率", "k": "last", "f": "出餐完成上报率/配送准时率"}
+  // === 体验分析：按美团官方「综合体验分」考核逻辑分层排列（g=一级分组，w=权重标注）===
+  {"m": "体验分析", "n": "综合体验分", "k": "last", "f": "综合体验分", "g": "综合体验分（总分）", "w": "总分"},
+  {"m": "体验分析", "n": "商品质量分", "k": "last", "f": "商品质量分", "g": "商品质量分（权重80%）", "w": "占80%"},
+  {"m": "体验分析", "n": "商品满意度", "k": "last", "f": "商品满意度", "g": "商品质量分（权重80%）", "w": "占30%"},
+  {"m": "体验分析", "n": "包装满意度", "k": "last", "f": "包装满意度", "g": "商品质量分（权重80%）", "w": "占10%"},
+  {"m": "体验分析", "n": "复购率", "k": "last", "f": "复购率", "g": "商品质量分（权重80%）", "w": "占20%"},
+  {"m": "体验分析", "n": "复购率指标得分", "k": "last", "f": "复购率指标得分", "g": "商品质量分（权重80%）", "w": "得分"},
+  {"m": "体验分析", "n": "食品安全负反馈率", "k": "last", "f": "食品安全负反馈率", "g": "商品质量分（权重80%）", "w": "占20%"},
+  {"m": "体验分析", "n": "食品安全负反馈率指标得分", "k": "last", "f": "食品安全负反馈率指标得分", "g": "商品质量分（权重80%）", "w": "得分"},
+  {"m": "体验分析", "n": "服务体验分", "k": "last", "f": "服务体验分", "g": "服务体验分（权重20%）", "w": "占20%"},
+  {"m": "体验分析", "n": "消息回复率", "k": "last", "f": "消息回复率", "g": "服务体验分（权重20%）", "w": "占10%"},
+  {"m": "体验分析", "n": "消息回复率指标得分", "k": "last", "f": "消息回复率指标得分", "g": "服务体验分（权重20%）", "w": "得分"},
+  {"m": "体验分析", "n": "服务负反馈率指标得分", "k": "last", "f": "服务负反馈率指标得分", "g": "服务体验分（权重20%）", "w": "占10%·得分"},
+  {"m": "体验分析", "n": "店铺分", "k": "last", "f": "店铺分", "g": "店铺分与其他考核项", "w": "100分制"},
+  {"m": "体验分析", "n": "资质信息得分", "k": "last", "f": "资质信息得分", "g": "店铺分与其他考核项", "w": "得分"},
+  {"m": "体验分析", "n": "环境信息得分", "k": "last", "f": "环境信息得分", "g": "店铺分与其他考核项", "w": "得分"},
+  {"m": "体验分析", "n": "基础营业时长", "k": "last", "f": "基础营业时长", "g": "店铺分与其他考核项", "w": ""},
+  {"m": "体验分析", "n": "优质商品率", "k": "last", "f": "优质商品率", "g": "店铺分与其他考核项", "w": ""},
+  {"m": "体验分析", "n": "出餐完成上报率", "k": "last", "f": "出餐完成上报率/配送准时率", "g": "店铺分与其他考核项", "w": ""}
 ],
   "闪购":[
   {"m": "门店营收", "n": "营业额", "k": "sum", "f": "营业额"},
   {"m": "门店营收", "n": "收入", "k": "sum", "f": "收入"},
+  {"m": "营收评分", "n": "店铺评分", "k": "last", "f": "店铺评分"},
   {"m": "门店营收", "n": "顾客实付总额", "k": "sum", "f": "顾客实付总额"},
   {"m": "订单分析", "n": "有效订单", "k": "sum", "f": "有效订单"},
   {"m": "订单分析", "n": "无效订单", "k": "sum", "f": "无效订单"},
@@ -1830,12 +1840,12 @@ function clearBoardFilters(){
 // 三大板块（用户指定合并）
 const SUPER_GROUPS={
   '美团':[
-    {name:'营收 · 订单 · 客单价 · 抽佣', mods:['门店营收','订单分析','客单价','补贴分析']},
+    {name:'营收 · 订单 · 客单价 · 抽佣', mods:['门店营收','营收评分','订单分析','客单价','补贴分析']},
     {name:'流量漏斗 · 新老客', mods:['流量漏斗','新老客']},
     {name:'体验得分 · 评价 · 商品', mods:['体验分析']}
   ],
   '闪购':[
-    {name:'营收 · 订单 · 客单价 · 抽佣', mods:['门店营收','订单分析','客单价','补贴分析','平台抽佣']},
+    {name:'营收 · 订单 · 客单价 · 抽佣', mods:['门店营收','营收评分','订单分析','客单价','补贴分析','平台抽佣']},
     {name:'流量漏斗 · 新老客', mods:['流量漏斗','新老客']},
     {name:'店铺分 · 评价 · 商品', mods:['店铺得分','评价分析','商品监控','近60评价数','近60评价率']}
   ]
@@ -1925,17 +1935,33 @@ function renderBoard(){
     const topIssues=sorted.slice(0,3).filter(st=>issue[st]>0);
     html+=`<div class="mod-block"><div class="mod-title">${esc(grp.name)}<span class="mod-count">${gdefs.length} 指标 · ${stores.length} 店</span></div>`;
     if(topIssues.length)html+=`<div class="attr-box" style="background:#fef2f2;border-color:#fecaca"><span class="attr-h" style="color:#b91c1c">需调优：</span>${topIssues.map(st=>esc(st.replace('芋圆壹号',''))+'（'+issue[st]+'项下滑）').join('　｜　')}</div>`;
-    html+='<div class="tbl-wrap"><table class="mod-table"><thead><tr><th class="id-col">商家ID<br><span style="font-size:10px;font-weight:400;color:var(--muted)">'+(curPlat==='闪购'?'门店编号':'门店id')+'</span></th><th class="name-col">门店</th>';
-    for(const d of gdefs){
+    // 单个指标列表头（支持权重标注 w）
+    const thHtml=(d)=>{
       const star=COLOR_KEYS[curPlat].includes(d.n)?'<span class="star">★</span>':'';
       const isSorted=sortState.metric===d.n;
       const arrow=isSorted?(sortState.dir==='desc'?'<span class="sort-arrow">↓</span>':'<span class="sort-arrow">↑</span>'):'<span class="sort-arrow" style="color:#cbd5e1">↕</span>';
-      // 下拉当前值：筛选优先，其次按环比排序状态
       const cur=colFilter[d.n]||(sortState.metric===d.n&&sortState.byMom?(sortState.dir==='asc'?'sortdown':'sortup'):'all');
       const opt=(v,label,sel)=>`<option value="${v}" ${cur===sel?'selected':''}>${label}</option>`;
-      html+=`<th class="${isSorted?'col-sorted':''}"><div class="th-inner"><span class="th-name ${isSorted?'sort-active':''}" onclick="sortBy('${esc(d.n)}')" title="点击切换：降序 → 升序 → 取消排序">${star}${esc(d.n)}${arrow}</span><select class="col-filter" title="筛选/按环比排序" onchange="setColFilter('${esc(d.n)}',this.value)">${opt('all','全部','all')}<option disabled>── 筛选 ──</option>${opt('bad','环比降','bad')}${opt('good','环比升','good')}${opt('zero','值为0','zero')}<option disabled>── 按环比排序 ──</option>${opt('sortdown','↓ 跌最多在前','sortdown')}${opt('sortup','↑ 涨最多在前','sortup')}</select></div><span class="th-sub">值/${period}环比</span></th>`;
+      const wt=d.w?`<span style="font-size:9px;color:#b45309;font-weight:600;margin-left:2px">${esc(d.w)}</span>`:'';
+      return `<th class="${isSorted?'col-sorted':''}"><div class="th-inner"><span class="th-name ${isSorted?'sort-active':''}" onclick="sortBy('${esc(d.n)}')" title="点击切换：降序 → 升序 → 取消排序">${star}${esc(d.n)}${wt}${arrow}</span><select class="col-filter" title="筛选/按环比排序" onchange="setColFilter('${esc(d.n)}',this.value)">${opt('all','全部','all')}<option disabled>── 筛选 ──</option>${opt('bad','环比降','bad')}${opt('good','环比升','good')}${opt('zero','值为0','zero')}<option disabled>── 按环比排序 ──</option>${opt('sortdown','↓ 跌最多在前','sortdown')}${opt('sortup','↑ 涨最多在前','sortup')}</select></div><span class="th-sub">值/${period}环比</span></th>`;
+    };
+    const hasGroups=gdefs.some(d=>d.g);   // 有 g 字段的板块（美团体验分析）启用两级分组表头
+    html+='<div class="tbl-wrap"><table class="mod-table"><thead>';
+    const idHead=`<th class="id-col"${hasGroups?' rowspan="2"':''}>商家ID<br><span style="font-size:10px;font-weight:400;color:var(--muted)">${curPlat==='闪购'?'门店编号':'门店id'}</span></th><th class="name-col"${hasGroups?' rowspan="2"':''}>门店</th>`;
+    if(hasGroups){
+      // 一级分组行：同 g 连续合并，按官方考核逻辑着色
+      const gseq=[];
+      for(const d of gdefs){const gname=d.g||'其他指标';if(!gseq.length||gseq[gseq.length-1].g!==gname)gseq.push({g:gname,defs:[]});gseq[gseq.length-1].defs.push(d)}
+      html+='<tr>'+idHead;
+      for(const gg of gseq){
+        const gcol=gg.g.startsWith('综合体验分')?'#7c3aed':(gg.g.includes('80%')?'#b45309':(gg.g.includes('20%')?'#0369a1':'#64748b'));
+        html+=`<th colspan="${gg.defs.length}" style="text-align:center;background:#f8fafc;border-bottom:2px solid ${gcol}"><span style="color:${gcol};font-weight:700;font-size:11px">${esc(gg.g)}</span></th>`;
+      }
+      html+='</tr><tr>'+gdefs.map(thHtml).join('')+'</tr>';
+    }else{
+      html+='<tr>'+idHead+gdefs.map(thHtml).join('')+'</tr>';
     }
-    html+='</tr></thead><tbody>';
+    html+='</thead><tbody>';
     // 合计行（置顶）：数求和 / 率=分子和÷分母和 / 存量评分=跨店平均
     html+=`<tr class="total-row"><td class="id-col"></td><td class="name-col">合计（${stores.length}店）</td>`;
     for(const d of gdefs){
@@ -2281,7 +2307,7 @@ const MT_SCORE_SUBS=[
   {name:'商品质量分',good:1,act:'商品主图/描述与实物对齐，下架差评集中的 SKU，TOP 商品补齐规格图'},
   {name:'商品满意度',good:1,act:'复盘差评集中单品的口味稳定性，统一配方与出餐 SOP'},
   {name:'包装满意度',good:1,act:'换防漏餐盒+封口贴，甜品类加保温/保冷措施'},
-  {name:'服务体验分',good:1,act:'服务体验分由消息回复率与食品安全负反馈率构成，优先修下面两项'},
+  {name:'服务体验分',good:1,act:'服务体验分由消息回复率（占10%）与服务负反馈率（占10%）构成，优先修下面两项'},
   {name:'消息回复率',good:1,act:'开自动回复兜底+人工跟进，回复率提到95%以上'},
   {name:'食品安全负反馈率',good:-1,act:'查负反馈明细追源头（变质/异物/过期），当天整改并反馈平台'},
   {name:'出餐完成上报率',good:1,act:'出餐即上报，避免系统误判超时；高峰前提前备餐、错峰出餐'},
@@ -2385,7 +2411,7 @@ function buildDeepDiagnosis(plat,store,curDates,period,defs){
     {name:'商品满意度',good:1,act:'复盘差评集中单品的口味稳定性，统一配方与出餐 SOP'},
     {name:'包装满意度',good:1,act:'换防漏餐盒+封口贴，甜品类加保温/保冷措施'},
     {name:'复购率',good:1,act:'新客下单后7天发定向券召回，固定一款引流款培养回访习惯'},
-    {name:'服务体验分',good:1,act:'服务体验分由消息回复率与食品安全负反馈率构成，优先修下面两项'},
+    {name:'服务体验分',good:1,act:'服务体验分由消息回复率（占10%）与服务负反馈率（占10%）构成，优先修下面两项'},
     {name:'消息回复率',good:1,act:'开自动回复兜底+人工跟进，回复率提到95%以上'},
     {name:'食品安全负反馈率',good:-1,act:'查负反馈明细追源头（变质/异物/过期），当天整改并反馈平台'}
   ]:[
