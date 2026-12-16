@@ -224,6 +224,33 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 .diag-action-block .action-h{font-weight:600;color:#3730a3;font-size:13px;margin-bottom:6px}
 .diag-action-block .action-item{font-size:12px;line-height:1.7;color:#1f2937;padding:2px 0 2px 4px}
 .diag-note{font-size:11px;color:var(--muted);margin-top:8px}
+/* 评分提升计划 */
+.sp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.sp-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px}
+.sp-card-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.sp-card-h b{font-size:13px;color:#3730a3}
+.sp-score{font-size:20px;font-weight:700;color:#dc2626}.sp-score small{font-size:11px;font-weight:400;color:var(--muted)}
+.sp-cnt{font-size:11px;color:var(--muted);margin-bottom:8px}
+.sp-stars{margin-bottom:10px}
+.sp-star{display:flex;align-items:center;gap:6px;font-size:11px;color:#475569;margin:2px 0}
+.sp-star>span:first-child{width:22px;color:#b45309}
+.sp-bar{flex:1;height:7px;background:#eef2f7;border-radius:4px;overflow:hidden}
+.sp-bar i{display:block;height:100%;background:linear-gradient(90deg,#fbbf24,#f59e0b)}
+.sp-n{width:30px;text-align:right;color:#64748b}
+.sp-plan{border-top:1px dashed #cbd5e1;padding-top:8px}
+.sp-target{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;padding:4px 0;color:#334155}
+.sp-target b{color:#3730a3;min-width:52px}
+.sp-target em{font-style:normal;color:#dc2626;font-weight:700;font-size:14px}
+.sp-alt{color:#059669;font-size:11px}
+.sp-note{font-size:11px;color:#b45309;background:#fffbeb;border-radius:6px;padding:8px 10px;line-height:1.6}
+.sp-rank-title{font-size:12px;font-weight:600;color:#3730a3;margin:14px 0 8px}
+.sp-rank-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.sp-rank{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;font-size:11px}
+.sp-rank>div:first-child{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.sp-rank b{color:#1e293b;font-size:12px}.sp-rank-score{color:#dc2626;font-weight:700;font-size:13px}
+.sp-rank-rate{color:#7c3aed;margin-bottom:4px}
+.sp-rank-tip{color:#64748b;line-height:1.5}
+.sp-foot{font-size:10px;color:#94a3b8;line-height:1.6;margin-top:12px;border-top:1px solid #eef2f7;padding-top:8px}
 .diag-detail{max-height:300px;overflow:auto}
 .diag-detail table{font-size:11px}
 .diag-detail th,.diag-detail td{padding:4px 6px;white-space:nowrap}
@@ -295,12 +322,14 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
         <div class="toolbar">
           <button class="btn primary" id="upMt">上传美团数据源</button>
           <button class="btn primary" id="upSg">上传闪购数据源</button>
+          <button class="btn" id="upScore" style="border-color:#7c3aed;color:#7c3aed" title="上传淘宝闪购评分明细表（含满意度星级明细），用于评分提升计划" disabled>上传评分明细表</button>
           <span class="sync" style="margin-left:8px">直接上传平台后台导出的原始数据，指标自动计算</span>
           <div class="spacer"></div>
           <span class="sync" id="boardUpdated"></span>
         </div>
         <input type="file" id="fileMt" accept=".xlsx,.xls,.csv" class="hidden">
         <input type="file" id="fileSg" accept=".xlsx,.xls,.csv" class="hidden">
+        <input type="file" id="fileScore" accept=".xlsx,.xls,.csv" class="hidden">
         <div id="dataRange" class="sync" style="margin:8px 0;padding:8px 12px;background:#f9fafb;border-radius:6px">正在读取已有数据范围...</div>
       </div>
       <div class="card">
@@ -625,6 +654,7 @@ async function login(){
     $('adminBtn').style.display=me.role==='admin'?'':'none';
     // 按权限显示入口
     $('upMt').style.display=$('upSg').style.display=meCan('can_upload')?'':'none';
+    if($('upScore')){$('upScore').disabled=!meCan('can_upload');$('upScore').title=meCan('can_upload')?'上传淘宝闪购评分明细表（含满意度星级明细）':'没有上传数据源权限，请联系管理员开通'}
     $('boardExport').style.display=meCan('can_export')?'':'none';
     $('batchImport').style.display=$('batchTodo').style.display=meCan('can_batch_import')?'':'none';
     $('addStore').style.display=$('importStores').style.display=meCan('can_manage_stores')?'':'none';
@@ -674,6 +704,13 @@ async function loadAll(){
       bd.forEach(r=>{try{boardSnap[r.sheet_name]=typeof r.data==='string'?JSON.parse(r.data):r.data}catch(e){}});
       if(bd.length){const ts=Math.max(...bd.map(r=>new Date(r.updated_at).getTime()));$('boardUpdated').textContent='分析数据更新：'+new Date(ts).toLocaleString('zh-CN')}
     }catch(e){$('boardUpdated').textContent='分析快照表未建（需跑一次 SQL）'}
+    // 评分明细表：云端有则用云端，否则用内置28店快照（表未建也不影响功能）
+    scoreData=[];
+    try{
+      const sc=await api('wy_score_detail?select=store_id,store_name,city,comp_score,taste_score,taste_detail,pack_score,pack_detail,rebate_score,rebate_rate,food_score,msg_score,msg_rate,svc_score');
+      if(seq!==loadAllSeq)return;
+      scoreData=sc.map(r=>[r.store_id,r.store_name,r.city,r.comp_score,r.taste_score,r.taste_detail,r.pack_score,r.pack_detail,r.rebate_score,r.rebate_rate,r.food_score,r.msg_score,r.msg_rate,r.svc_score]);
+    }catch(e){/* 表未建：用内置快照 */}
     loadRawMeta();
     // 诊断页初始化放在数据加载完成的同一 try 内，确保一定执行
     try{initDiag('美团');initDiag('闪购')}catch(e){console.error('诊断初始化失败',e)}
@@ -930,6 +967,10 @@ loadUndoStack();
 
 // ===== 数据看板（数据源驱动：自己算全部监控指标 + 日周月环比 + 归因） =====
 let rawData=[], curPlat='美团', selDates=new Set(), selStores=new Set(), boardSnap={};
+// ===== 淘宝闪购评分明细（全店快照，独立于每日原始数据）=====
+const SCORE_BUILTIN=[["527736232","芋圆壹号(福鼎一中店)","宁德",4.3,3.5,"0,0,0,0,0",3.5,"0,0,0,0,0",4.4,0.288,5.0,5.0,1.0,5.0],["530170596","芋圆壹号(兰溪胡家街店)","金华",4.6,5.0,"0,0,0,0,9",5.0,"0,0,0,0,9",3.8,0.164,5.0,3.7,0.813,5.0],["537900910","芋圆壹号(尤溪店)","三明",4.6,4.8,"0,0,1,3,20",4.9,"0,0,0,3,21",4.0,0.207,5.0,5.0,1.0,3.6],["545445844","芋圆壹号(南安梅山店)","泉州",4.7,4.9,"0,0,0,2,14",4.9,"0,0,0,2,14",4.1,0.195,5.0,3.8,0.837,5.0],["546061125","芋圆壹号(福清龙田店)","福州",4.6,4.9,"0,0,0,1,11",4.9,"0,0,0,1,11",4.5,0.233,5.0,3.7,0.84,3.5],["1122222255","芋圆壹号(鹿城时代店)","温州",4.6,4.9,"0,0,1,0,33",5.0,"0,0,0,1,33",3.6,0.149,5.0,4.3,0.98,5.0],["1164143380","芋圆壹号(福鼎宛亭路店)","宁德",4.9,5.0,"0,0,0,0,2",5.0,"0,0,0,0,2",4.3,0.227,5.0,5.0,1.0,5.0],["1175054988","芋圆壹号(万盛南街店)","金华",4.3,5.0,"0,0,0,0,15",5.0,"0,0,0,0,15",4.0,0.182,3.5,4.0,0.903,3.6],["1178229732","芋圆壹号(厦门华大店)","厦门",4.8,4.9,"0,1,2,7,189",4.9,"0,1,1,7,190",4.4,0.203,5.0,4.1,0.913,5.0],["1262786456","芋圆壹号(东阳夜市店)","金华",4.7,5.0,"0,0,0,0,16",5.0,"0,0,0,0,16",4.1,0.189,5.0,3.8,0.897,5.0],["1282769742","芋圆壹号(东阳南马店)","金华",4.8,5.0,"0,0,0,0,14",5.0,"0,0,0,0,14",4.4,0.22,5.0,3.8,0.842,5.0],["1289240103","芋圆壹号(霞浦方圆荟店)","宁德",4.7,5.0,"0,0,0,0,6",5.0,"0,0,0,0,6",3.7,0.143,5.0,5.0,1.0,5.0],["1295771139","芋圆壹号(东阳六石店)","金华",4.3,4.0,"2,1,0,3,8",4.3,"1,0,1,4,8",3.8,0.156,5.0,5.0,1.0,3.6],["1308225521","芋圆壹号(泉州华大店)","泉州",4.9,5.0,"0,0,0,0,277",5.0,"0,0,0,0,277",4.3,0.212,5.0,5.0,1.0,5.0],["1318044536","芋圆壹号(仓山学生街店)","福州",4.2,4.8,"1,0,1,3,34",4.8,"1,0,0,5,33",3.6,0.173,3.5,5.0,1.0,3.6],["1327948851","芋圆壹号(首占学生街店)","福州",4.5,4.8,"0,0,0,1,4",4.6,"0,0,0,2,3",3.7,0.141,5.0,3.6,0.741,5.0],["1327973969","芋圆壹号(长安街店)","泉州",4.5,4.8,"0,0,0,3,14",4.9,"0,0,0,1,16",3.9,0.172,5.0,3.9,0.87,3.6],["1328037540","芋圆壹号(建发悦城店)","南平",4.6,4.8,"0,0,0,7,37",4.9,"0,0,0,6,38",3.8,0.159,5.0,3.7,0.824,5.0],["1332563437","芋圆壹号(岐安福大店)","福州",4.6,4.9,"0,0,2,6,73",4.9,"0,0,2,6,73",4.1,0.189,5.0,4.0,0.923,3.7],["1335609891","芋圆壹号(延平大学城店)","南平",4.5,4.9,"0,0,0,1,12",4.9,"0,0,0,1,12",3.6,0.174,5.0,5.0,1.0,3.5],["1349244776","芋圆壹号(马尾店)","福州",4.7,5.0,"0,0,0,0,33",5.0,"0,0,0,0,33",4.2,0.199,5.0,3.9,0.875,5.0],["1349684628","芋圆壹号(里洋口店)","宁德",4.5,4.5,"0,0,1,2,5",4.5,"0,0,1,2,5",3.6,0.087,5.0,5.0,1.0,5.0],["1353991149","芋圆壹号(泉州德化店)","泉州",4.6,4.8,"1,0,0,6,48",4.8,"1,0,0,6,48",4.1,0.195,5.0,4.0,0.924,5.0],["1356564851","芋圆壹号(闽侯青口店)","福州",4.8,4.8,"0,0,0,15,47",4.8,"0,0,0,15,47",4.7,0.25,5.0,4.2,0.962,5.0],["1358361016","芋圆壹号(福州世纪金源店)","福州",4.8,4.8,"0,0,3,0,32",4.9,"0,0,1,2,32",4.1,0.196,5.0,5.0,1.0,5.0],["1362275423","芋圆壹号(万家广场店)","福州",4.5,4.9,"0,0,1,9,98",4.9,"0,0,3,9,96",4.4,0.216,3.5,4.2,0.947,5.0],["1366944623","芋圆壹号(成龙步行街店)","福州",4.8,5.0,"0,0,0,0,73",5.0,"0,0,0,0,73",4.3,0.147,5.0,4.3,0.975,5.0],["2081836576","芋圆壹号(五马街店)","温州",4.3,4.9,"0,0,0,4,36",4.9,"0,0,0,4,36",3.7,0.164,3.5,4.3,0.976,5.0]];
+let scoreData=[];  // 云端 wy_score_detail 覆盖内置数据后：[store_id,store_name,city,comp,taste,taste_d,pack,pack_d,rebate_s,rebate,food_s,msg_s,msg,svc_s]
+function scoreRows(){return scoreData.length?scoreData:SCORE_BUILTIN}
 const METRIC_DEFS={
   "美团":[
   {"m": "门店营收", "n": "优惠前总额", "k": "sum", "f": "优惠前总额"},
@@ -1470,6 +1511,65 @@ async function uploadRaw(file,plat){
     renderBoard();
     toast(`上传完成：${plat} ${ok} 行，看板已切到 ${upLatest}${renamed?'，改名同步'+renamed+'条':''}${byId?'（ID匹配'+byId+'行）':''}${fail?'，失败'+fail:''}`);
   }catch(e){toast('上传失败：'+e.message.slice(0,150))}
+}
+// ---------- 上传闪购评分明细表（全店快照 → wy_score_detail） ----------
+// 表头固定14列：门店id/门店名称/所属城市/综合评分/口味满意度得分/口味满意度得分明细/
+// 包装满意度得分/包装满意度得分明细/复购率得分/复购率/食安负反馈得分/消息回复率得分/消息回复率/服务负反馈得分
+function parseScoreSheet(ws){
+  const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
+  if(rows.length<2)return{recs:[],diag:'行数不足'};
+  // 找表头行（含「门店id」+「口味满意度得分明细」）
+  let hi=-1;
+  for(let i=0;i<Math.min(rows.length,10);i++){
+    const head=(rows[i]||[]).map(x=>String(x==null?'':x).trim());
+    if(head.some(h=>/门店id|门店编号/.test(h))&&head.some(h=>/口味满意度得分明细/.test(h))){hi=i;break}
+  }
+  if(hi<0)return{recs:[],diag:'未找到评分表表头（需含「门店id」和「口味满意度得分明细」）'};
+  const head=(rows[hi]||[]).map(x=>String(x==null?'':x).trim());
+  const col=re=>head.findIndex(h=>re.test(h));
+  const ci={id:col(/门店id|门店编号/),name:col(/门店名称/),city:col(/所属城市|城市/),
+    comp:col(/^综合评分$/),taste:col(/^口味满意度得分$/),tasteD:col(/口味满意度得分明细/),
+    pack:col(/^包装满意度得分$/),packD:col(/包装满意度得分明细/),
+    rebateS:col(/^复购率得分$/),rebate:col(/^复购率$/),foodS:col(/食安负反馈得分|食品安全负反馈得分/),
+    msgS:col(/消息回复率得分/),msg:col(/^消息回复率$/),svcS:col(/服务负反馈得分/)};
+  const num=v=>{const n=parseFloat(String(v==null?'':v).replace('%',''));return isFinite(n)?n:null};
+  const recs=[];
+  for(const r of rows.slice(hi+1)){
+    if(!r||r[ci.id]==null||String(r[ci.id]).trim()==='')continue;
+    const name=cleanV(r[ci.name]).trim();if(!name)continue;
+    recs.push({store_id:cleanV(r[ci.id]).trim(),store_name:name,
+      city:cleanV(r[ci.city]).trim(),comp_score:num(r[ci.comp]),
+      taste_score:num(r[ci.taste]),taste_detail:cleanV(r[ci.tasteD]).trim(),
+      pack_score:num(r[ci.pack]),pack_detail:cleanV(r[ci.packD]).trim(),
+      rebate_score:num(r[ci.rebateS]),rebate_rate:num(r[ci.rebate]),
+      food_score:num(r[ci.foodS]),msg_score:num(r[ci.msgS]),msg_rate:num(r[ci.msg]),svc_score:num(r[ci.svcS])});
+  }
+  return{recs,diag:'表头第'+(hi+1)+'行，解析'+recs.length+'家店'};
+}
+async function uploadScore(file){
+  try{
+    if(!meCan('can_upload')){toast('没有上传权限');return}
+    toast('正在解析评分明细表...');
+    const isCsv=/\.csv$/i.test(file.name);
+    const wb=isCsv?XLSX.read(decodeCsv(await file.arrayBuffer()),{type:'string',cellDates:true}):XLSX.read(await file.arrayBuffer(),{type:'array'});
+    let parsed={recs:[],diag:''};
+    for(const sn of wb.SheetNames){
+      try{const p=parseScoreSheet(wb.Sheets[sn]);parsed.diag+='['+sn+']'+p.diag+'；';if(p.recs.length){parsed=p;break}}
+      catch(e){parsed.diag+='['+sn+']异常 '+e.message.slice(0,40)+'；'}
+    }
+    if(!parsed.recs.length){toast('没解析到评分数据：'+parsed.diag.slice(0,160));return}
+    const recs=parsed.recs;
+    if(!confirm('评分明细表：'+recs.length+' 家店\n按【门店id】覆盖更新评分数据，确认？'))return;
+    let ok=0,fail=0;
+    for(const r of recs){
+      try{
+        await api('wy_score_detail',{method:'POST',body:JSON.stringify(r),headers:{...hd(),'Prefer':'resolution=merge-duplicates'}});
+        ok++;
+      }catch(e){fail++}
+    }
+    await loadAll();
+    toast('评分明细上传完成：'+ok+' 家店'+(fail?'，失败'+fail+'（表未建需先跑「评分明细表补丁.sql」）':'')+'；提升计划已更新');
+  }catch(e){toast('评分表上传失败：'+e.message.slice(0,150))}
 }
 // ---------- 筛选 ----------
 function toggleMsStore(){const d=$('ms-store-dropdown');d.style.display=d.style.display==='block'?'none':'block'}
@@ -2507,6 +2607,76 @@ function buildDeepDiagnosis(plat,store,curDates,period,defs){
   }else headline='该店本期数据已更新，详见下方逐环诊断。';
   return{headline,blocks};
 }
+// ===== 淘宝闪购 · 评分提升计划 =====
+// 满意度 = (1×1★+2×2★+3×3★+4×4★+5×5★)÷总评价数；要让得分升到目标T，
+// 若只新增5★好评N条：(S+5N)/(C+N)≥T  →  N≥(T·C−S)/(5−T)，向上取整。
+// S=当前加权和，C=当前评价总数。展示「新增5★条数」与「把差评改为5★」两种路径。
+function satPlan(detail,curScore,target){
+  const cnt=String(detail||'').split(',').map(x=>parseInt(x,10)||0);
+  if(cnt.length!==5)return null;
+  const C=cnt.reduce((a,b)=>a+b,0);
+  const S=cnt.reduce((a,b,i)=>a+(i+1)*b,0);
+  const shown=curScore==null?(C?Math.round(S/C*10)/10:3.5):Number(curScore);
+  if(C===0)return{cnt,C:0,S:0,shown,target,needNew:null,note:'近60天暂无评价，得分3.5为系统默认。先引导顾客评价，积累评价数后再谈提分。'};
+  const needNew=target>=5?null:Math.max(0,Math.ceil((target*C-S)/(5-target)));
+  // 路径2：把低星评价改为5★（每条按 (5−原星级) 加分），优先改1★
+  let gain=S;const changes=[];
+  for(let star=1;star<=4;star++){
+    while(cnt[star-1]>0&&gain/C<target){cnt[star-1]--;gain+=(5-star);changes.push(star)}
+  }
+  const needChange=C?changes.length:0;
+  return{cnt:detail.split(',').map(x=>parseInt(x,10)||0),C,S,shown,target,
+    needNew,needChange,changedStars:changes,
+    note:shown>=target?'当前已达标，保持并继续积累好评即可。':''};
+}
+function renderScorePlan(plat,store,isOut){
+  if(plat!=='闪购'||isOut)return '';
+  const rows=scoreRows();
+  const r=rows.find(x=>String(x[1]).replace(/（/g,'(').replace(/）/g,')').trim()===String(store).replace(/（/g,'(').replace(/）/g,')').trim())
+        ||rows.find(x=>String(x[1]).includes(store.replace(/芋圆壹号/g,'').replace(/[()（）]/g,'')));
+  if(!r)return '';
+  const [sid,name,city,comp,taste,tasteD,pack,packD,rebateS,rebate,foodS,msgS,msg,svcS]=r;
+  const f=v=>v==null||v===''?'-':(typeof v==='number'?v:Number(v)||v);
+  const pct=v=>v==null?'-':(v*100).toFixed(1)+'%';
+  const T1=4.5,T2=4.8;
+  const tp=satPlan(tasteD,taste,T1),tp2=satPlan(tasteD,taste,T2);
+  const pp=satPlan(packD,pack,T1),pp2=satPlan(packD,pack,T2);
+  const starBar=cnt=>{const C=cnt.reduce((a,b)=>a+b,0)||1;return [5,4,3,2,1].map((s,i)=>{
+    const n=cnt[s-1],pctv=(n/C*100);
+    return `<div class="sp-star"><span>${s}★</span><div class="sp-bar"><i style="width:${pctv}%"></i></div><span class="sp-n">${n}</span></div>`;
+  }).join('')};
+  const satCard=(label,score,detail,pl1,pl2)=>{
+    const cur=pl1.shown;
+    let planHtml='';
+    if(pl1.C===0||cur>=T2){planHtml=`<div class="sp-note">${pl1.note||'当前已达标，保持并继续积累好评。'}</div>`}
+    else{
+      const toT1=pl1.needNew,toT2=pl2.needNew;
+      const rows=[];
+      if(cur<T1)rows.push(`<div class="sp-target"><b>冲 ${T1} 分</b><span>需新增 <em>${toT1==null?'-':toT1}</em> 条 5★ 好评</span>${pl1.needChange?`<span class="sp-alt">或把 ${pl1.needChange} 条低星评价改为 5★</span>`:''}</div>`);
+      rows.push(`<div class="sp-target"><b>冲 ${T2} 分</b><span>需新增 <em>${toT2==null?'-':toT2}</em> 条 5★ 好评</span>${pl2.needChange?`<span class="sp-alt">或把 ${pl2.needChange} 条低星评价改为 5★</span>`:''}</div>`);
+      planHtml=rows.join('');
+    }
+    return `<div class="sp-card"><div class="sp-card-h"><b>${label}</b><span class="sp-score">${f(score)} <small>分</small></span></div>
+      <div class="sp-cnt">近60天评价 ${pl1.C} 条</div><div class="sp-stars">${starBar(pl1.cnt)}</div>
+      <div class="sp-plan">${planHtml}</div></div>`;
+  };
+  // 排名制指标：只有得分，无法反推条数，给方向与当前表现
+  const rankCard=(label,score,rateText,tip)=>`<div class="sp-rank"><div><b>${label}</b><span class="sp-rank-score">${f(score)} 分</span></div><div class="sp-rank-rate">${rateText}</div><div class="sp-rank-tip">${tip}</div></div>`;
+  // 综合评分构成（官方：商品质量分80% + 服务体验分20%）
+  const compPart=(f(taste)*0.3+f(pack)*0.1+f(rebateS)*0.2+f(foodS)*0.2); // 仅为示意，实际商品质量分是平台综合分
+  return `<div class="diag-sec"><h3>⑥ 评分提升计划 <span class="badge blue" style="margin-left:6px">淘宝闪购</span></h3>
+    <div class="sp-note" style="margin-bottom:10px">综合评分 <b style="color:#dc2626;font-size:14px">${f(comp)}</b> = 商品质量分×80% + 服务体验分×20%。下面按平台公式，用本店当前评价数反推「新增多少条 5★ 好评」可到达目标分。</div>
+    <div class="sp-grid">${satCard('口味满意度',taste,tasteD,tp,tp2)}${satCard('包装满意度',pack,packD,pp,pp2)}</div>
+    <div class="sp-rank-title">其他考核项（排名折算分 · 给提升方向，不硬算条数）</div>
+    <div class="sp-rank-grid">
+      ${rankCard('复购率得分',rebateS,'复购率 '+pct(rebate),'复购率越高、排名越靠前，得分越高。引导二次下单、复购券。')}
+      ${rankCard('食品安全负反馈得分',foodS,'负反馈越少分越高','控制食安投诉，出现负反馈及时申诉与整改。')}
+      ${rankCard('消息回复率得分',msgS,'回复率 '+pct(msg),'5分钟内回复顾客会话，开智能回复兜底。')}
+      ${rankCard('服务负反馈得分',svcS,'客诉/售后/评价负反馈','降低客诉与差评，同一订单多渠道反馈只记最高权重。')}
+    </div>
+    <div class="sp-foot">算法：满意度=(1×1★+2×2★+3×3★+4×4★+5×5★)÷总评价数；新增 N 条5★后得分=(S+5N)÷(C+N)，反推 N=(目标×C−S)÷(5−目标) 向上取整。数据来自闪购评分明细表${scoreData.length?'（云端）':'（内置快照）'}。</div>
+  </div>`;
+}
 function renderDiag(plat){
   const c=diagCfg(plat),box=$(c.content);if(!box)return;
   const store=$(c.store).value,period=$(c.period).value;
@@ -2576,6 +2746,8 @@ function renderDiag(plat){
     html+=`<td>${waterLabel(m.pct)}</td></tr>`;
   });
   html+='</tbody></table></div></details></div>';
+  // 层7：淘宝闪购评分提升计划（仅闪购、仅内部版）
+  html+=renderScorePlan(plat,store,isOut);
   box.innerHTML=html;
 }
 // 点核心仪表盘的店铺分卡片 → 弹出构成指标明细（本期值/环比/水位/拖后腿/建议）
@@ -3414,6 +3586,8 @@ $('upSg').onclick=()=>{if(!meCan('can_upload')){toast('没有上传数据源权�
 let uploading=false;
 $('fileMt').onchange=e=>{if(e.target.files[0]&&!uploading){uploading=true;uploadRaw(e.target.files[0],'美团').finally(()=>uploading=false)}e.target.value=''};
 $('fileSg').onchange=e=>{if(e.target.files[0]&&!uploading){uploading=true;uploadRaw(e.target.files[0],'闪购').finally(()=>uploading=false)}e.target.value=''};
+$('upScore').onclick=()=>{if(!meCan('can_upload')){toast('没有上传权限，请联系管理员开通');return}$('fileScore').click()};
+$('fileScore').onchange=e=>{if(e.target.files[0]&&!uploading){uploading=true;uploadScore(e.target.files[0]).finally(()=>uploading=false)}e.target.value=''};
 document.querySelectorAll('.ptab').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.ptab').forEach(x=>x.classList.remove('on'));
   b.classList.add('on');
