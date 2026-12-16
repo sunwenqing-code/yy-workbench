@@ -371,7 +371,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
               </div>
             </div>
           </div>
-          <button class="btn" onclick="exportBoardExcel()" title="导出当前筛选结果为Excel（按板块分Sheet，值/环比分列）" style="border-color:#7c3aed;color:#7c3aed">⬇ 导出Excel</button>
+          <button class="btn" id="boardExport" onclick="exportBoardExcel()" title="导出当前筛选结果为Excel（按板块分Sheet，值/环比分列）" style="border-color:#7c3aed;color:#7c3aed">⬇ 导出Excel</button>
           <button class="btn-ghost hidden" id="clearSortBtn" onclick="clearSort()" title="取消当前排序">取消排序</button>
           <button class="btn-ghost" onclick="clearBoardFilters()">清空筛选</button>
         </div>
@@ -615,13 +615,19 @@ async function login(){
     const r=await fetch(SUPA_URL+'/rest/v1/rpc/wy_login',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_name:name,p_pass:pass})});
     const res=await r.json();
     if(!res.ok){$('loginErr').textContent='姓名或密码不对';return}
-    me={name:res.name,role:res.role,stores:Array.isArray(res.stores)?res.stores:[],token:res.token||'',scope:res.scope||'all',can_upload:res.can_upload===true};
+    me={name:res.name,role:res.role,stores:Array.isArray(res.stores)?res.stores:[],token:res.token||'',scope:res.scope||'all',
+        can_upload:res.can_upload===true,can_manage_stores:res.can_manage_stores===true,
+        can_batch_import:res.can_batch_import===true,can_export:res.can_export===true,
+        can_manage_others:res.can_manage_others===true,can_assign_others:res.can_assign_others===true};
     sb=supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:{'x-wy-token':(me.token||'')}}});
     $('login').classList.add('hidden');$('app').classList.remove('hidden');
     $('whoami').textContent=me.name+(me.role==='admin'?' · 管理员':' · 成员');
     $('adminBtn').style.display=me.role==='admin'?'':'none';
-    const canUp=me.role==='admin'||me.can_upload===true;
-    $('upMt').style.display=$('upSg').style.display=canUp?'':'none';
+    // 按权限显示入口
+    $('upMt').style.display=$('upSg').style.display=meCan('can_upload')?'':'none';
+    $('boardExport').style.display=meCan('can_export')?'':'none';
+    $('batchImport').style.display=$('batchTodo').style.display=meCan('can_batch_import')?'':'none';
+    $('addStore').style.display=$('importStores').style.display=meCan('can_manage_stores')?'':'none';
     await loadAll(); subscribe();
   }catch(e){
     const isFetch=/fetch|network|Failed/i.test(e.message||'');
@@ -641,13 +647,15 @@ async function loadAll(){
   try{
     const [a,t,st,mb]=await Promise.all([api('wy_actions?order=act_date.desc&limit=5000'),api('wy_todos?order=due_date&limit=5000'),api('wy_stores?order=store_name'),api('wy_members?select=name,role,stores,scope,active')]);
     if(seq!==loadAllSeq)return;  // 已有更新的加载在跑，丢弃这次结果
-    // can_upload 单独取：补丁未跑时字段不存在，静默降级为全员不可上传，不影响主流程
-    let mb2=mb.map(x=>({...x,can_upload:false}));
+    // 功能权限单独取：补丁未跑时字段不存在，静默降级为全员无权限，不影响主流程
+    const zero={};PERMS.forEach(p=>zero[p.k]=false);
+    let mb2=mb.map(x=>({...x,...zero}));
     try{
-      const flags=await api('wy_members?select=name,can_upload');
+      const cols='name,'+PERMS.map(p=>p.k).join(',');
+      const flags=await api('wy_members?select='+cols);
       if(seq!==loadAllSeq)return;
-      const fm={};flags.forEach(x=>fm[x.name]=x.can_upload===true);
-      mb2=mb.map(x=>({...x,can_upload:fm[x.name]===true}));
+      const fm={};flags.forEach(x=>{const o={};PERMS.forEach(p=>o[p.k]=x[p.k]===true);fm[x.name]=o});
+      mb2=mb.map(x=>({...x,...(fm[x.name]||zero)}));
     }catch(e){/* 字段不存在：保持默认 false */}
     acts=a;todos=t;stores=st;members=mb2;
     // Supabase 单次最多返回1000行，分页拉取全量；用局部数组避免并发叠加
@@ -796,13 +804,13 @@ function renderAll(){renderActions();renderTodos();renderStores();renderFilters(
 // ===== 批量选择/删除（动作/待办/门店） =====
 const sel={action:new Set(),todo:new Set(),store:new Set()};
 function selectableIds(kind){
-  if(kind==='action')return actionPageRows.filter(a=>!!me&&(me.role==='admin'||a.actor===me.name)).map(a=>a.id);
-  if(kind==='todo')return todos.filter(x=>visible(x.store_name)).map(x=>x.id);
-  return stores.filter(s=>visible(s.store_name)&&me&&me.role==='admin').map(s=>s.id);
+  if(kind==='action')return actionPageRows.filter(a=>meCan('can_manage_others')||a.actor===me.name).map(a=>a.id);
+  if(kind==='todo')return todos.filter(x=>visible(x.store_name)&&(meCan('can_manage_others')||x.assignee===me.name)).map(x=>x.id);
+  return stores.filter(s=>visible(s.store_name)&&meCan('can_manage_stores')).map(s=>s.id);
 }
 function selectAllFiltered(kind){
   if(kind!=='action')return;
-  const ids=filteredActions().filter(a=>!!me&&(me.role==='admin'||a.actor===me.name)).map(a=>a.id);
+  const ids=filteredActions().filter(a=>meCan('can_manage_others')||a.actor===me.name).map(a=>a.id);
   ids.forEach(id=>sel.action.add(id));
   syncBulkBar('action',actionPageRows);renderActions();
   toast(ids.length?`已选中全部筛选结果 ${ids.length} 条（可跨页）`:'当前筛选结果为空');
@@ -2037,6 +2045,7 @@ function exportPriorityDiag(){
 }
 // 导出数据看板当前筛选结果为 xlsx：3个板块横向拼成一个宽表（一行=一店，值/环比分列，纯数字），顶部一行合计
 function exportBoardExcel(){
+  if(!meCan('can_export')){toast('没有数据导出权限，请联系管理员开通');return}
   if(!boardExportCache||!boardExportCache.groups.length){toast('暂无可导出的数据，请先上传原始数据');return}
   const {plat,dateLabel,period,groups,storeList}=boardExportCache;
   if(typeof XLSX==='undefined'){toast('表格组件未加载，无法导出');return}
@@ -2809,7 +2818,7 @@ function renderActions(){
   if(actionPage>pages)actionPage=pages;
   actionPageRows=actionRows.slice((actionPage-1)*actionPageSize,actionPage*actionPageSize);
   $('actionBody').innerHTML=actionPageRows.length?actionPageRows.map(a=>{
-    const canDel=!!me&&(me.role==='admin'||a.actor===me.name);
+    const canDel=meCan('can_manage_others')||a.actor===me.name;
     return `<tr>
     <td class="ck">${canDel?`<input type="checkbox" class="rowSel" data-id="${a.id}" ${sel.action.has(a.id)?'checked':''} onchange="toggleSel('action',${a.id},this.checked)">`:''}</td>
     <td>${esc(a.act_date)}</td><td>${esc(a.store_name)}</td>
@@ -2818,7 +2827,7 @@ function renderActions(){
     <td>${esc(a.follow_date||'-')}</td>
     <td><span class="badge ${a.status==='已完成'?'green':a.status==='已放弃'?'gray':a.status==='进行中'?'blue':'amber'}">${esc(a.status)}</span></td>
     <td style="max-width:200px">${esc(a.result||'')}</td>
-    <td><button class="btn" style="padding:3px 8px" onclick="editAction(${a.id})">编辑</button>${canDel?` <button class="btn danger" style="padding:3px 8px" onclick="delAction(${a.id})">删</button>`:''}</td></tr>`;
+    <td>${canDel?`<button class="btn" style="padding:3px 8px" onclick="editAction(${a.id})">编辑</button> <button class="btn danger" style="padding:3px 8px" onclick="delAction(${a.id})">删</button>`:''}</td></tr>`;
   }).join(''):'<tr><td colspan="11" class="empty">没有符合条件的动作记录，试试调整筛选条件</td></tr>';
   $('actionPager').innerHTML=actionPagerHtml(actionRows.length,pages);
   syncBulkBar('action',actionPageRows);
@@ -2829,19 +2838,20 @@ function renderTodos(){
   const rows=todos.filter(x=>visible(x.store_name)&&focusMatch(x.store_name)&&msMatch('todo',x.store_name)&&(fs==='all'||x.status===fs)&&(fa==='all'||x.assignee===fa));
   $('todoBody').innerHTML=rows.length?rows.map(x=>{
     const late=x.due_date&&x.due_date<t&&x.status!=='已完成';
-    return `<tr><td class="ck"><input type="checkbox" class="rowSel" data-id="${x.id}" ${sel.todo.has(x.id)?'checked':''} onchange="toggleSel('todo',${x.id},this.checked)"></td>
+    const canEdit=meCan('can_manage_others')||x.assignee===me.name;
+    return `<tr><td class="ck">${canEdit?`<input type="checkbox" class="rowSel" data-id="${x.id}" ${sel.todo.has(x.id)?'checked':''} onchange="toggleSel('todo',${x.id},this.checked)">`:''}</td>
     <td style="${late?'color:var(--red);font-weight:600':''}">${esc(x.due_date||'-')}${late?' ⚠':''}</td>
     <td>${esc(x.store_name)} ${x.platform?`<span class="badge gray">${esc(x.platform)}</span>`:''}</td>
     <td>${esc(x.title)}</td><td>${esc(x.assignee)}</td>
-    <td><select onchange="setTodoStatus(${x.id},this.value)" style="padding:3px 6px;font-size:12px">${[...new Set([x.status,...TODO_STATUS])].filter(Boolean).map(s=>`<option ${x.status===s?'selected':''}>${s}</option>`).join('')}</select></td>
-    <td>${esc(x.note||'')}</td><td><button class="btn danger" style="padding:3px 8px" onclick="delTodo(${x.id})">删</button></td></tr>`
+    <td>${canEdit?`<select onchange="setTodoStatus(${x.id},this.value)" style="padding:3px 6px;font-size:12px">${[...new Set([x.status,...TODO_STATUS])].filter(Boolean).map(s=>`<option ${x.status===s?'selected':''}>${s}</option>`).join('')}</select>`:esc(x.status)}</td>
+    <td>${esc(x.note||'')}</td><td>${canEdit?`<button class="btn danger" style="padding:3px 8px" onclick="delTodo(${x.id})">删</button>`:''}</td></tr>`
   }).join(''):'<tr><td colspan="8" class="empty">暂无待办</td></tr>';
   syncBulkBar('todo',rows);
 }
 function renderStores(){
   const rows=stores.filter(s=>visible(s.store_name)&&regionMatch(s.store_name));
   $('storeCount').textContent=rows.length;
-  const canEdit=me&&me.role==='admin';
+  const canEdit=meCan('can_manage_stores');
   $('storeBody').innerHTML=rows.length?rows.map(s=>`<tr>
     <td class="ck">${canEdit?`<input type="checkbox" class="rowSel" data-id="${s.id}" ${sel.store.has(s.id)?'checked':''} onchange="toggleSel('store',${s.id},this.checked)">`:''}</td>
     <td>${esc(s.store_name)}</td>
@@ -2999,7 +3009,7 @@ function openBatchTodoModal(){
     <div id="tbPreview" style="font-size:12px;margin:8px 0;padding:8px;background:#f8fafc;border-radius:6px;min-height:30px">等待输入门店ID…</div>
     <div class="row"><label>事项</label><input id="tbTitle" placeholder="如：核查满减活动配置"></div>
     <div class="row"><label>截止日</label><input type="date" id="tbDue" value="${today()}"></div>
-    <div class="row"><label>责任人</label><input id="tbAssignee" value="${esc(me.name)}"></div>
+    <div class="row"><label>责任人</label><input id="tbAssignee" value="${esc(me.name)}" ${meCan('can_assign_others')?'':'readonly title="没有指派他人的权限"'}></div>
     <div class="row"><label>备注</label><textarea id="tbNote" rows="2"></textarea></div>
     <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveBatchTodo()">批量保存</button></div>`);
 }
@@ -3068,6 +3078,24 @@ async function rpcFn(fn,args){
   if(j.ok===false)throw new Error(j.msg||'操作失败');
   return j;
 }
+// 功能权限：管理员天生全有；成员按账号开关
+const PERMS=[
+  {k:'can_upload',        n:'上传数据源',       s:'上传'},
+  {k:'can_manage_stores', n:'维护门店档案',     s:'档案'},
+  {k:'can_batch_import',  n:'批量导入动作/待办',s:'批量'},
+  {k:'can_export',        n:'导出Excel',        s:'导出'},
+  {k:'can_manage_others', n:'管理他人记录',     s:'他人'},
+  {k:'can_assign_others', n:'指派待办给他人',   s:'指派'}
+];
+function meCan(k){return !!me&&(me.role==='admin'||me[k]===true)}
+function permTags(m){return PERMS.filter(p=>m&&m[p.k]).map(p=>p.s).join(' · ')||'—'}
+function permBoxes(m){return `<div class="row" style="flex-wrap:wrap"><label style="align-self:flex-start">功能权限</label><div style="flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;font-size:12px">${PERMS.map(p=>`<label style="font-weight:400"><input type="checkbox" class="permChk" data-k="${p.k}" ${m&&m[p.k]?'checked':''}> ${p.n}</label>`).join('')}</div></div>`}
+function collectPerms(){const o={};PERMS.forEach(p=>o[p.k]=false);document.querySelectorAll('.permChk:checked').forEach(x=>o[x.dataset.k]=true);return o}
+function savePerms(name){
+  const o=collectPerms();
+  return rpcFn('wy_admin_set_perms',{p_name:name,p_upload:o.can_upload,p_stores:o.can_manage_stores,
+    p_batch:o.can_batch_import,p_export:o.can_export,p_others:o.can_manage_others,p_assign:o.can_assign_others});
+}
 function openPwdModal(){
   openModal(`<h2>修改密码</h2>
     <div class="row"><label>原密码</label><input type="password" id="pwOld" placeholder="当前密码"></div>
@@ -3094,7 +3122,7 @@ function openAdminModal(){
     <td>${m.scope==='own'?'仅负责门店':'全部门店'}</td>
     <td style="font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((m.stores||[]).join('、'))}">${esc((m.stores||[]).join('、'))||'—'}</td>
     <td>${m.active===false?'<span class="badge gray">已停用</span>':'<span class="badge green">正常</span>'}</td>
-    <td>${m.can_upload?'<span class="badge green">可上传</span>':'<span class="badge gray">不可上传</span>'}</td>
+    <td>${permTags(m)}</td>
     <td style="white-space:nowrap">
       <button class="btn" style="padding:3px 8px;font-size:11px" onclick="openEditMember('${esc(m.name)}')">编辑</button>
       <button class="btn" style="padding:3px 8px;font-size:11px" onclick="openResetPwd('${esc(m.name)}')">重置密码</button>
@@ -3104,7 +3132,7 @@ function openAdminModal(){
   openModal(`<h2>账号管理</h2>
     <div style="margin-bottom:10px"><button class="btn primary" onclick="openAddMember()">+ 新建账号</button></div>
     <div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px">
-    <table style="width:100%;font-size:12px"><thead><tr><th>姓名</th><th>角色</th><th>数据范围</th><th>负责门店</th><th>状态</th><th>上传权限</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="7" class="empty">暂无成员</td></tr>'}</tbody></table>
+    <table style="width:100%;font-size:12px"><thead><tr><th>姓名</th><th>角色</th><th>数据范围</th><th>负责门店</th><th>状态</th><th>功能权限</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="7" class="empty">暂无成员</td></tr>'}</tbody></table>
     </div>
     <div class="acts"><button class="btn" onclick="closeModal()">关闭</button></div>`);
 }
@@ -3116,7 +3144,7 @@ function openAddMember(){
     <div class="row"><label>角色</label><select id="mArole"><option value="member">成员</option><option value="admin">管理员</option></select></div>
     <div class="row"><label>数据范围</label><select id="mAscope" onchange="toggleStoreBox('mAscope','mAstoreBox')"><option value="all">全部门店</option><option value="own">仅负责门店</option></select></div>
     <div class="row" id="mAstoreBox" style="display:none;flex-wrap:wrap"><label style="align-self:flex-start">负责门店</label><div style="flex:1;max-height:130px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px">${storeOpts||'<span style="font-size:11px;color:var(--muted)">门店档案为空</span>'}</div></div>
-    <div class="row"><label>上传权限</label><label style="font-weight:400;font-size:12px"><input type="checkbox" id="mAupload"> 允许上传美团/闪购数据源（默认关闭，管理员天生可上传）</label></div>
+    ${permBoxes(null)}
     <div class="acts"><button class="btn" onclick="openAdminModal()">返回</button><button class="btn primary" onclick="saveNewMember()">创建</button></div>`);
 }
 function toggleStoreBox(scopeId,boxId){$(boxId).style.display=$(scopeId).value==='own'?'flex':'none'}
@@ -3129,10 +3157,8 @@ async function saveNewMember(){
   if(scope==='own'&&!stores.length){toast('请至少勾选一家负责门店');return}
   try{
     await rpcFn('wy_admin_add',{p_name:name,p_pass:pass,p_role:role,p_scope:scope,p_stores:stores});
-    if($('mAupload').checked){
-      try{await rpcFn('wy_admin_set_upload',{p_name:name,p_can_upload:true})}
-      catch(e){toast('账号已建，但上传权限设置失败：'+errmsg(e))}
-    }
+    try{await savePerms(name)}
+    catch(e){toast('账号已建，但功能权限设置失败：'+errmsg(e))}
     await loadAll();openAdminModal();toast('账号已创建：'+name);
   }catch(e){toast('创建失败：'+errmsg(e))}
 }
@@ -3143,7 +3169,7 @@ function openEditMember(name){
     <div class="row"><label>角色</label><select id="mErole"><option value="member" ${m.role!=='admin'?'selected':''}>成员</option><option value="admin" ${m.role==='admin'?'selected':''}>管理员</option></select></div>
     <div class="row"><label>数据范围</label><select id="mEscope" onchange="toggleStoreBox('mEscope','mEstoreBox')"><option value="all" ${m.scope!=='own'?'selected':''}>全部门店</option><option value="own" ${m.scope==='own'?'selected':''}>仅负责门店</option></select></div>
     <div class="row" id="mEstoreBox" style="display:${m.scope==='own'?'flex':'none'};flex-wrap:wrap"><label style="align-self:flex-start">负责门店</label><div style="flex:1;max-height:130px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px">${storeOpts}</div></div>
-    <div class="row"><label>上传权限</label><label style="font-weight:400;font-size:12px"><input type="checkbox" id="mEupload" ${m.can_upload?'checked':''}> 允许上传美团/闪购数据源（管理员天生可上传，此处不影响管理员）</label></div>
+    ${permBoxes(m)}
     <div class="acts"><button class="btn" onclick="openAdminModal()">返回</button><button class="btn primary" onclick="saveEditMember('${esc(name)}')">保存</button></div>`);
 }
 async function saveEditMember(name){
@@ -3152,7 +3178,7 @@ async function saveEditMember(name){
   if(scope==='own'&&!stores.length){toast('请至少勾选一家负责门店');return}
   try{
     await rpcFn('wy_admin_set',{p_name:name,p_active:active,p_role:role,p_scope:scope,p_stores:stores});
-    await rpcFn('wy_admin_set_upload',{p_name:name,p_can_upload:$('mEupload').checked});
+    await savePerms(name);
     await loadAll();openAdminModal();toast('已保存');
   }catch(e){toast('保存失败：'+errmsg(e))}
 }
@@ -3175,7 +3201,7 @@ async function toggleMemberActive(name,toActive){
   catch(e){toast('操作失败：'+errmsg(e))}
 }
 
-$('batchImport').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能批量导入');return}openBatchModal()};
+$('batchImport').onclick=()=>{if(!meCan('can_batch_import')){toast('没有批量导入权限，请联系管理员开通');return}openBatchModal()};
 $('addAction').onclick=()=>{
   openModal(`<h2>记一条门店动作</h2>
     <div class="row"><label>日期</label><input type="date" id="mDate" value="${today()}"></div>
@@ -3233,7 +3259,7 @@ async function delAction(id){
   }catch(e){toast('删除失败：'+e.message.slice(0,120))}
 }
 
-$('batchTodo').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能批量导入');return}openBatchTodoModal()};
+$('batchTodo').onclick=()=>{if(!meCan('can_batch_import')){toast('没有批量导入权限，请联系管理员开通');return}openBatchTodoModal()};
 $('addTodo').onclick=()=>{
   openModal(`<h2>新建待办</h2>
     <div class="row"><label>日期</label><input type="date" id="qDate" value="${today()}"></div>
@@ -3241,7 +3267,7 @@ $('addTodo').onclick=()=>{
     ${storeSearchRow('qStore','',true)}
     <div class="row"><label>平台</label><select id="qPlat"><option>美团</option><option>闪购</option></select></div>
     <div class="row"><label>事项</label><textarea id="qTitle" placeholder="如：看满减活动上线后7天单量"></textarea></div>
-    <div class="row"><label>责任人</label><input id="qAssignee" value="${esc(me.name)}"></div>
+    <div class="row"><label>责任人</label><input id="qAssignee" value="${esc(me.name)}" ${meCan('can_assign_others')?'':'readonly title="没有指派他人的权限"'}></div>
     <div class="row"><label>备注</label><textarea id="qNote"></textarea></div>
     <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveTodo()">保存</button></div>`);
 };
@@ -3339,8 +3365,8 @@ document.querySelectorAll('#dfQuick button').forEach(b=>b.addEventListener('clic
 // 初始口径：与复盘统计默认「本周」对齐，避免上方统计和下方明细数量对不上
 dfMode='week';dfFrom='';dfTo='';dfSync();setAstatTabUI();
 ['tStatus','tAssignee'].forEach(id=>$(id).addEventListener('change',()=>{sel.todo.clear();renderTodos()}));
-$('upMt').onclick=()=>{if(me.role!=='admin'&&me.can_upload!==true){toast('没有上传数据源权限，请联系管理员开通');return}$('fileMt').click()};
-$('upSg').onclick=()=>{if(me.role!=='admin'&&me.can_upload!==true){toast('没有上传数据源权限，请联系管理员开通');return}$('fileSg').click()};
+$('upMt').onclick=()=>{if(!meCan('can_upload')){toast('没有上传数据源权限，请联系管理员开通');return}$('fileMt').click()};
+$('upSg').onclick=()=>{if(!meCan('can_upload')){toast('没有上传数据源权限，请联系管理员开通');return}$('fileSg').click()};
 let uploading=false;
 $('fileMt').onchange=e=>{if(e.target.files[0]&&!uploading){uploading=true;uploadRaw(e.target.files[0],'美团').finally(()=>uploading=false)}e.target.value=''};
 $('fileSg').onchange=e=>{if(e.target.files[0]&&!uploading){uploading=true;uploadRaw(e.target.files[0],'闪购').finally(()=>uploading=false)}e.target.value=''};
@@ -3360,9 +3386,9 @@ document.querySelectorAll('.ptab').forEach(b=>b.onclick=()=>{
   selStores=new Set();sortState={metric:'',dir:'desc'};colFilter={};
   loadRawMeta();renderBoard();  // 切平台后刷新日期范围/门店列表，避免日期不在新平台数据范围内
 });
-$('addStore').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能改门店档案');return}openModal(storeForm(null))};
+$('addStore').onclick=()=>{if(!meCan('can_manage_stores')){toast('没有门店档案维护权限，请联系管理员开通');return}openModal(storeForm(null))};
 $('downloadTpl').onclick=downloadTemplate;
-$('importStores').onclick=()=>{if(me.role!=='admin'){toast('只有管理员能导入门店');return}$('storeCsvFile').click()};
+$('importStores').onclick=()=>{if(!meCan('can_manage_stores')){toast('没有门店档案维护权限，请联系管理员开通');return}$('storeCsvFile').click()};
 $('storeCsvFile').onchange=e=>{if(e.target.files[0])importStoresCSV(e.target.files[0]);e.target.value=''};
 // 恢复「选整周自动切周环比」开关状态
 if($('autoPeriodOnWeek'))$('autoPeriodOnWeek').checked=autoPeriodOnWeek;
