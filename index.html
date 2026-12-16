@@ -724,6 +724,7 @@ async function loadAll(){
       if(seq!==loadAllSeq)return;
       mtScoreData=ms.map(r=>[r.store_id,r.store_name,r.city,r.comp_score,r.quality_score,r.service_score,r.taste_score,r.pack_score,r.rebate_score,r.rebate_rate,r.food_score,r.food_rate,r.msg_score,r.msg_rate,r.svc_score,r.svc_rate,r.old_score,r.review_cnt]);
     }catch(e){/* 表未建：用内置快照 */}
+    resetScoreOvrIdx();  // 评分表数据变了，重建门店匹配索引
     loadRawMeta();
     // 诊断页初始化放在数据加载完成的同一 try 内，确保一定执行
     try{initDiag('美团');initDiag('闪购')}catch(e){console.error('诊断初始化失败',e)}
@@ -989,6 +990,54 @@ const MT_SCORE_BUILTIN=[["30713664.0","芋圆壹号（泉州华大店）","泉�
 let mtScoreData=[];  // 云端 wy_mt_score 覆盖内置数据后，字段同 MT_SCORE_BUILTIN
 function mtScoreRows(){return mtScoreData.length?mtScoreData:MT_SCORE_BUILTIN}
 let mtTarget=4.5;  // 美团提升计划自定义目标分（默认4.5）
+// ===== 评分新体系覆盖（看板显示值）=====
+// 口径：看板当前查看区间到达原始数据最新日时，评分「显示值」取新评分体系表的快照；
+//       环比（日/周/月）仍按原始数据源 wy_raw_data 计算，不做混源比较。
+//       门店/字段在新表中缺失时，自动回退到原始数据源的值。
+// 映射：指标名 → [表类型, 字段索引]；新表没有的指标（如基础营业时长/味道得分）不覆盖。
+const SCORE_OVR={
+  '美团':{'综合体验分':['mt',3],'商品质量分':['mt',4],'服务体验分':['mt',5],
+    '商品满意度':['mt',6],'包装满意度':['mt',7],
+    '复购率指标得分':['mt',8],'复购率':['mt',9],
+    '食品安全负反馈率指标得分':['mt',10],'食品安全负反馈率':['mt',11],
+    '消息回复率指标得分':['mt',12],'消息回复率':['mt',13],
+    '服务负反馈率指标得分':['mt',14],'服务负反馈率':['mt',15]},
+  '闪购':{'店铺评分':['sg',3],'满意度得分':['sg',4],'包装得分':['sg',6]}
+};
+const _ovrNorm=s=>String(s||'').replace(/（/g,'(').replace(/）/g,')').replace(/\s/g,'').trim();
+let _mtOvrIdx=null,_sgOvrIdx=null;
+// 索引结构：{byName, byId}；byId 用于店名改名/括号差异时兜底匹配
+function buildOvrIdx(rows){
+  const byName={},byId={};
+  for(const r of rows){
+    const n=_ovrNorm(r[1]),id=String(r[0]==null?'':r[0]).replace(/\.0$/,'').trim();
+    if(n&&byName[n]==null)byName[n]=r;
+    if(id&&byId[id]==null)byId[id]=r;
+  }
+  return{byName,byId};
+}
+function scoreOvrIdx(plat){
+  if(plat==='美团'){if(!_mtOvrIdx)_mtOvrIdx=buildOvrIdx(mtScoreRows());return _mtOvrIdx}
+  if(!_sgOvrIdx)_sgOvrIdx=buildOvrIdx(scoreRows());return _sgOvrIdx;
+}
+function resetScoreOvrIdx(){_mtOvrIdx=null;_sgOvrIdx=null}
+// 返回新评分表里该店该指标的值；未命中/空值返回 null（调用方回退原始数据源）
+function scoreOvrVal(plat,store,metric){
+  const cfg=(SCORE_OVR[plat]||{})[metric];if(!cfg)return null;
+  const idx=scoreOvrIdx(plat);
+  let row=idx.byName[_ovrNorm(store)];
+  if(!row){const sid=String(storeIdOf(plat,store)||'').replace(/\.0$/,'').trim();if(sid)row=idx.byId[sid]}
+  if(!row)return null;
+  const v=row[cfg[1]];return (v==null||v==='')?null:Number(v);
+}
+// 只有查看区间到达该平台原始数据最新日，才用新体系评分（历史日仍走原始数据源）
+function scoreOvrActive(dates){
+  const all=allDatesRaw();if(!all.length||!dates||!dates.length)return false;
+  return dates[dates.length-1]>=all[0];
+}
+function scoreOvrOn(dates,metric){
+  return !!((SCORE_OVR[curPlat]||{})[metric])&&scoreOvrActive(dates);
+}
 const METRIC_DEFS={
   "美团":[
   {"m": "门店营收", "n": "优惠前总额", "k": "sum", "f": "优惠前总额"},
@@ -1978,6 +2027,19 @@ function loadRawMeta(){
 function cellVal(rowsByStore,st,def,dates){
   return calcV(rowsByStore[st]||[],def,dates);
 }
+// 看板显示值：评分指标在新体系覆盖生效时取新评分表，否则回退原数据源（环比不受影响）
+function dispVal(rowsByStore,st,def,dates){
+  if(scoreOvrOn(dates,def.n)){const ov=scoreOvrVal(curPlat,st,def.n);if(ov!=null)return ov}
+  return cellVal(rowsByStore,st,def,dates);
+}
+// 合计行：评分指标逐店取显示值再平均（last 型跨店平均口径），其余走原合计
+function totalDispVal(def,visibleStores,byStore,dates){
+  if(scoreOvrOn(dates,def.n)){
+    const vs=visibleStores.map(st=>dispVal(byStore,st,def,dates)).filter(v=>v!=null);
+    if(vs.length)return vs.reduce((a,b)=>a+b,0)/vs.length;
+  }
+  return totalVal(def,visibleStores,byStore,dates);
+}
 function momVal(rowsByStore,st,def,p,mds){
   const c=cellVal(rowsByStore,st,def,mds[p].cur),pv=cellVal(rowsByStore,st,def,mds[p].prev);
   if(c==null||pv==null)return null;
@@ -2084,7 +2146,7 @@ function setColFilter(metric,mode){
 function applyColFilter(st,defs,byStore,dates,period,mds){
   for(const [metric,mode] of Object.entries(colFilter)){
     const d=defs.find(x=>x.n===metric);if(!d)continue;
-    const v=cellVal(byStore,st,d,dates);
+    const v=dispVal(byStore,st,d,dates);
     if(v==null)continue;
     if(mode==='bad'){const m=momVal(byStore,st,d,period,mds);if(m==null||m>=0)return false}
     else if(mode==='good'){const m=momVal(byStore,st,d,period,mds);if(m==null||m<=0)return false}
@@ -2115,7 +2177,8 @@ function renderBoard(){
   const expMom=(d,m)=>m==null?'':(d.abs?Math.round(m*10)/10:Math.round(m*10000)/100);  // abs=绝对分差(保留1位)；率型*100=pp；数值型*100=%
   // 三大板块
   const groups=SUPER_GROUPS[curPlat]||[];
-  let html=`<div style="font-size:12px;color:var(--muted);margin-bottom:8px">${curPlat} · 本期 <b style="color:var(--purple)">${dateLabel}</b>（${curDates.length}天） · ${groups.length} 板块 · ${stores.length} 店　环比：<b style="color:var(--purple)">${period}</b>（对比前移1${period==='日'?'天':period==='周'?'周':'月'}同天数）　环比数字 <span style="color:#dc2626">红=涨</span>/<span style="color:#16a34a">绿=跌</span>　<span style="color:#b91c1c">红底=需调优</span> <span style="color:#15803d">加粗绿=改善</span> <span style="color:#f59e0b">★=重点</span></div>`;
+  const scoreNew=scoreOvrActive(curDates);
+  let html=`<div style="font-size:12px;color:var(--muted);margin-bottom:8px">${curPlat} · 本期 <b style="color:var(--purple)">${dateLabel}</b>（${curDates.length}天） · ${groups.length} 板块 · ${stores.length} 店　环比：<b style="color:var(--purple)">${period}</b>（对比前移1${period==='日'?'天':period==='周'?'周':'月'}同天数）　环比数字 <span style="color:#dc2626">红=涨</span>/<span style="color:#16a34a">绿=跌</span>　<span style="color:#b91c1c">红底=需调优</span> <span style="color:#15803d">加粗绿=改善</span> <span style="color:#f59e0b">★=重点</span>${scoreNew?`<br><span style="color:#7c3aed">评分显示值=新评分体系表快照（后台一致口径）；环比仍按原始数据源计算。历史日期自动回退原始评分。</span>`:''}</div>`;
   for(const grp of groups){
     const gdefs=defs.filter(d=>grp.mods.includes(d.m));
     if(!gdefs.length)continue;
@@ -2165,18 +2228,18 @@ function renderBoard(){
     // 合计行（置顶）：数求和 / 率=分子和÷分母和 / 存量评分=跨店平均
     html+=`<tr class="total-row"><td class="id-col"></td><td class="name-col">合计（${stores.length}店）</td>`;
     for(const d of gdefs){
-      const v=totalVal(d,stores,byStore,curDates);
+      const v=totalDispVal(d,stores,byStore,curDates);
       const m=totalMom(d,stores,byStore,period,mds);
       const ms=m==null?'<span class="muted">-</span>':`<span class="${momClass(d,m)}">${momText(d,m)}</span>`;
       html+=`<td title="${esc(d.n)}合计：${fmtMetric(d,v)}">${fmtMetric(d,v)}<br>${ms}</td>`;
     }
     html+='</tr>';
-    const valsByDef={};for(const d of gdefs)valsByDef[d.n]=stores.map(st=>cellVal(byStore,st,d,curDates));
+    const valsByDef={};for(const d of gdefs)valsByDef[d.n]=stores.map(st=>dispVal(byStore,st,d,curDates));
     for(const st of sorted){
       const sid=storeIdOf(curPlat,st);
       html+=`<tr><td class="id-col">${esc(sid||'-')}</td><td class="name-col" title="${esc(st)}">${esc(st)}${issue[st]>=2?' <span style="color:#dc2626">⚠</span>':''}</td>`;
       for(const d of gdefs){
-        const v=cellVal(byStore,st,d,curDates);
+        const v=dispVal(byStore,st,d,curDates);
         const m=momVal(byStore,st,d,period,mds);
         const cl=momClass(d,m);
         const ms=m==null?'<span class="muted">-</span>':`<span class="${cl}">${momText(d,m)}</span>`;
@@ -2190,11 +2253,11 @@ function renderBoard(){
     // 按「门店」索引存值，供横向宽表把3个板块按同一家店拼成一行
     const expDefs=gdefs.map(d=>({n:d.n,rate:isRateDef(d),abs:!!d.abs}));
     const expTot=['','合计（'+stores.length+'店）',''];
-    gdefs.forEach(d=>{expTot.push(expNum(d,totalVal(d,stores,byStore,curDates)),expMom(d,totalMom(d,stores,byStore,period,mds)))});
+    gdefs.forEach(d=>{expTot.push(expNum(d,totalDispVal(d,stores,byStore,curDates)),expMom(d,totalMom(d,stores,byStore,period,mds)))});
     const expMap={};  // 店 → [值,环比,值,环比...]
     for(const st of stores){
       const row=[];
-      for(const d of gdefs)row.push(expNum(d,cellVal(byStore,st,d,curDates)), expMom(d,momVal(byStore,st,d,period,mds)));
+      for(const d of gdefs)row.push(expNum(d,dispVal(byStore,st,d,curDates)), expMom(d,momVal(byStore,st,d,period,mds)));
       expMap[st]=row;
     }
     expGroups.push({name:grp.name,defs:expDefs,total:expTot,map:expMap});
