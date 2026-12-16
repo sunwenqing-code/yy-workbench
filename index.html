@@ -969,24 +969,24 @@ const METRIC_DEFS={
   {"m": "补贴分析", "n": "商家活动支出率", "k": "ratio", "a": "商家活动支出", "b": "优惠前总额"},
   {"m": "补贴分析", "n": "平台活动补贴率", "k": "ratio", "a": "平台活动补贴", "b": "优惠前总额"},
   // === 体验分析：按美团官方「综合体验分」考核逻辑分层排列（g=一级分组，w=权重标注）===
-  {"m": "体验分析", "n": "综合体验分", "k": "last", "f": "综合体验分", "g": "综合体验分（总分）", "w": "总分"},
-  {"m": "体验分析", "n": "商品质量分", "k": "last", "f": "商品质量分", "g": "商品质量分（权重80%）", "w": "占80%"},
-  {"m": "体验分析", "n": "商品满意度", "k": "last", "f": "商品满意度", "g": "商品质量分（权重80%）", "w": "占30%"},
-  {"m": "体验分析", "n": "包装满意度", "k": "last", "f": "包装满意度", "g": "商品质量分（权重80%）", "w": "占10%"},
-  {"m": "体验分析", "n": "复购率", "k": "last", "f": "复购率", "g": "商品质量分（权重80%）", "w": "占20%"},
-  {"m": "体验分析", "n": "复购率指标得分", "k": "last", "f": "复购率指标得分", "g": "商品质量分（权重80%）", "w": "得分"},
-  {"m": "体验分析", "n": "食品安全负反馈率", "k": "last", "f": "食品安全负反馈率", "g": "商品质量分（权重80%）", "w": "占20%"},
-  {"m": "体验分析", "n": "食品安全负反馈率指标得分", "k": "last", "f": "食品安全负反馈率指标得分", "g": "商品质量分（权重80%）", "w": "得分"},
-  {"m": "体验分析", "n": "服务体验分", "k": "last", "f": "服务体验分", "g": "服务体验分（权重20%）", "w": "占20%"},
-  {"m": "体验分析", "n": "消息回复率", "k": "last", "f": "消息回复率", "g": "服务体验分（权重20%）", "w": "占10%"},
-  {"m": "体验分析", "n": "消息回复率指标得分", "k": "last", "f": "消息回复率指标得分", "g": "服务体验分（权重20%）", "w": "得分"},
-  {"m": "体验分析", "n": "服务负反馈率指标得分", "k": "last", "f": "服务负反馈率指标得分", "g": "服务体验分（权重20%）", "w": "占10%·得分"},
-  {"m": "体验分析", "n": "店铺分", "k": "last", "f": "店铺分", "g": "店铺分与其他考核项", "w": "100分制"},
-  {"m": "体验分析", "n": "资质信息得分", "k": "last", "f": "资质信息得分", "g": "店铺分与其他考核项", "w": "得分"},
-  {"m": "体验分析", "n": "环境信息得分", "k": "last", "f": "环境信息得分", "g": "店铺分与其他考核项", "w": "得分"},
-  {"m": "体验分析", "n": "基础营业时长", "k": "last", "f": "基础营业时长", "g": "店铺分与其他考核项", "w": ""},
-  {"m": "体验分析", "n": "优质商品率", "k": "last", "f": "优质商品率", "g": "店铺分与其他考核项", "w": ""},
-  {"m": "体验分析", "n": "出餐完成上报率", "k": "last", "f": "出餐完成上报率/配送准时率", "g": "店铺分与其他考核项", "w": ""}
+  {"m": "体验分析", "n": "综合体验分", "k": "last", "f": "综合体验分", "g": "综合体验分（总分）", "w": "总分", "abs":true},
+  {"m": "体验分析", "n": "商品质量分", "k": "last", "f": "商品质量分", "g": "商品质量分（权重80%）", "w": "占80%", "abs":true},
+  {"m": "体验分析", "n": "商品满意度", "k": "last", "f": "商品满意度", "g": "商品质量分（权重80%）", "w": "占30%", "abs":true},
+  {"m": "体验分析", "n": "包装满意度", "k": "last", "f": "包装满意度", "g": "商品质量分（权重80%）", "w": "占10%", "abs":true},
+  {"m": "体验分析", "n": "复购率", "k": "last", "f": "复购率", "g": "商品质量分（权重80%）", "w": "占20%", "abs":true},
+  {"m": "体验分析", "n": "复购率指标得分", "k": "last", "f": "复购率指标得分", "g": "商品质量分（权重80%）", "w": "得分", "abs":true},
+  {"m": "体验分析", "n": "食品安全负反馈率", "k": "last", "f": "食品安全负反馈率", "g": "商品质量分（权重80%）", "w": "占20%", "abs":true},
+  {"m": "体验分析", "n": "食品安全负反馈率指标得分", "k": "last", "f": "食品安全负反馈率指标得分", "g": "商品质量分（权重80%）", "w": "得分", "abs":true},
+  {"m": "体验分析", "n": "服务体验分", "k": "last", "f": "服务体验分", "g": "服务体验分（权重20%）", "w": "占20%", "abs":true},
+  {"m": "体验分析", "n": "消息回复率", "k": "last", "f": "消息回复率", "g": "服务体验分（权重20%）", "w": "占10%", "abs":true},
+  {"m": "体验分析", "n": "消息回复率指标得分", "k": "last", "f": "消息回复率指标得分", "g": "服务体验分（权重20%）", "w": "得分", "abs":true},
+  {"m": "体验分析", "n": "服务负反馈率指标得分", "k": "last", "f": "服务负反馈率指标得分", "g": "服务体验分（权重20%）", "w": "占10%·得分", "abs":true},
+  {"m": "体验分析", "n": "店铺分", "k": "last", "f": "店铺分", "g": "店铺分与其他考核项", "w": "100分制", "abs":true},
+  {"m": "体验分析", "n": "资质信息得分", "k": "last", "f": "资质信息得分", "g": "店铺分与其他考核项", "w": "得分", "abs":true},
+  {"m": "体验分析", "n": "环境信息得分", "k": "last", "f": "环境信息得分", "g": "店铺分与其他考核项", "w": "得分", "abs":true},
+  {"m": "体验分析", "n": "基础营业时长", "k": "last", "f": "基础营业时长", "g": "店铺分与其他考核项", "w": "", "abs":true},
+  {"m": "体验分析", "n": "优质商品率", "k": "last", "f": "优质商品率", "g": "店铺分与其他考核项", "w": "", "abs":true},
+  {"m": "体验分析", "n": "出餐完成上报率", "k": "last", "f": "出餐完成上报率/配送准时率", "g": "店铺分与其他考核项", "w": "", "abs":true}
 ],
   "闪购":[
   {"m": "门店营收", "n": "营业额", "k": "sum", "f": "营业额"},
@@ -1305,10 +1305,18 @@ function fmtMetric(def,v){
   if(isDecimalDef(def))return Number(v).toFixed(1);
   return Math.round(v).toLocaleString('zh-CN');
 }
+// 环比数值文本：abs 指标=绝对分差(+0.1分)，率型=pp，其余=百分比
+function momText(def,v){
+  if(v==null)return null;
+  const p=v*100;
+  if(isRateDef(def))return (p>0?'+':'')+p.toFixed(1)+'pp';  // 率型绝对差=百分点，保持pp
+  if(def.abs)return (v>0?'+':'')+v.toFixed(1)+'分';          // 分型绝对差=+0.1分
+  return (p>0?'+':'')+p.toFixed(1)+'%';
+}
 function fmtMoM(def,v){
   if(v==null)return '-';
-  const p=(v*100),cls=p>0?'up':(p<0?'down':'');
-  return `<span class="${cls}">${p>0?'+':''}${p.toFixed(1)}${isRateDef(def)?'pp':'%'}</span>`;
+  const cls=v>0?'up':(v<0?'down':'');
+  return `<span class="${cls}">${momText(def,v)}</span>`;
 }
 // 归因：按选定周期找拖后腿门店 + 营收量价拆解
 function worstStores(def,rows,dates,n){
@@ -1322,9 +1330,9 @@ function attribution(def,rows,period,date){
   const rng=periodRange(period,date);
   const cur=calcV(rows,def,rng.cur),prev=calcV(rows,def,rng.prev);
   if(cur==null||prev==null)return '';
-  const mom=isRateDef(def)?cur-prev:(prev?cur/prev-1:null);
+  const mom=(def.abs||isRateDef(def))?cur-prev:(prev?cur/prev-1:null);
   if(mom==null)return '';
-  let out=`<b>${def.n}</b> ${period}环比 <span class="${mom>0?'up':'down'}">${mom>0?'+':''}${(mom*100).toFixed(1)}${isRateDef(def)?'pp':'%'}</span>`;
+  let out=`<b>${def.n}</b> ${period}环比 <span class="${mom>0?'up':'down'}">${momText(def,mom)}</span>`;
   // 营收量价拆解
   if(/营收|收入|营业额|订单收入/.test(def.n)){
     const defsAll=METRIC_DEFS[curPlat];
@@ -1790,8 +1798,11 @@ function cellVal(rowsByStore,st,def,dates){
 }
 function momVal(rowsByStore,st,def,p,mds){
   const c=cellVal(rowsByStore,st,def,mds[p].cur),pv=cellVal(rowsByStore,st,def,mds[p].prev);
-  if(c==null||pv==null||pv===0)return null;
-  return isRateDef(def)?(c-pv):(c/pv-1);
+  if(c==null||pv==null)return null;
+  // abs 标记（体验板块评分）：环比用绝对差 c-pv，不除基期；其余数值型仍用相对变化
+  if(def.abs||isRateDef(def))return c-pv;
+  if(pv===0)return null;
+  return c/pv-1;
 }
 // 异常等级：跌幅越大越严重（率型用pp，数值型用%）
 function momClass(def,v){
@@ -1801,6 +1812,13 @@ function momClass(def,v){
     if(pct<=-5)return 'bad2';   // 跌超5pp
     if(pct<=-2)return 'bad1';
     if(pct>=5)return 'good2';
+  }else if(def.abs){
+    // 体验板块分型评分：v 是绝对分差。百分制得分(资质/环境/店铺分)按±5分分级，5分制按±0.2分分级
+    const big=(/资质|环境|店铺分/.test(def.n))?5:0.2, small=big/2.5;
+    if(v<=-big)return 'bad2';
+    if(v<=-small)return 'bad1';
+    if(v>=big)return 'good2';
+    if(v>=small)return 'good1';
   }else{
     if(pct<=-30)return 'bad2';
     if(pct<=-15)return 'bad1';
@@ -1912,7 +1930,7 @@ function renderBoard(){
   // 导出缓存：与本次渲染共用同一份筛选后的 stores / gdefs / 排序结果
   const expGroups=[];
   const expNum=(d,v)=>{if(v==null)return '';if(isRateDef(d))return Math.round(normRate(v)*10000)/100;if(isDecimalDef(d))return Math.round(v*100)/100;return Math.round(v)};
-  const expMom=(d,m)=>m==null?'':Math.round(m*10000)/100;  // 率型的m是pp小数差，*100即pp；数值型*100即%
+  const expMom=(d,m)=>m==null?'':(d.abs?Math.round(m*10)/10:Math.round(m*10000)/100);  // abs=绝对分差(保留1位)；率型*100=pp；数值型*100=%
   // 三大板块
   const groups=SUPER_GROUPS[curPlat]||[];
   let html=`<div style="font-size:12px;color:var(--muted);margin-bottom:8px">${curPlat} · 本期 <b style="color:var(--purple)">${dateLabel}</b>（${curDates.length}天） · ${groups.length} 板块 · ${stores.length} 店　环比：<b style="color:var(--purple)">${period}</b>（对比前移1${period==='日'?'天':period==='周'?'周':'月'}同天数）　环比数字 <span style="color:#dc2626">红=涨</span>/<span style="color:#16a34a">绿=跌</span>　<span style="color:#b91c1c">红底=需调优</span> <span style="color:#15803d">加粗绿=改善</span> <span style="color:#f59e0b">★=重点</span></div>`;
@@ -1967,7 +1985,7 @@ function renderBoard(){
     for(const d of gdefs){
       const v=totalVal(d,stores,byStore,curDates);
       const m=totalMom(d,stores,byStore,period,mds);
-      const ms=m==null?'<span class="muted">-</span>':`<span class="${momClass(d,m)}">${m>0?'+':''}${(m*100).toFixed(1)}${isRateDef(d)?'pp':'%'}</span>`;
+      const ms=m==null?'<span class="muted">-</span>':`<span class="${momClass(d,m)}">${momText(d,m)}</span>`;
       html+=`<td title="${esc(d.n)}合计：${fmtMetric(d,v)}">${fmtMetric(d,v)}<br>${ms}</td>`;
     }
     html+='</tr>';
@@ -1979,7 +1997,7 @@ function renderBoard(){
         const v=cellVal(byStore,st,d,curDates);
         const m=momVal(byStore,st,d,period,mds);
         const cl=momClass(d,m);
-        const ms=m==null?'<span class="muted">-</span>':`<span class="${cl}">${m>0?'+':''}${(m*100).toFixed(1)}${isRateDef(d)?'pp':'%'}</span>`;
+        const ms=m==null?'<span class="muted">-</span>':`<span class="${cl}">${momText(d,m)}</span>`;
         const csc=csClass(d,v,valsByDef[d.n]);
         html+=`<td class="${csc}" title="${esc(d.n)}：${fmtMetric(d,v)}">${fmtMetric(d,v)}<br>${ms}</td>`;
       }
@@ -1988,7 +2006,7 @@ function renderBoard(){
     html+='</tbody></table></div></div>';
     // —— 导出数据收集（与本次渲染共用 stores/sorted/gdefs，保证所见即所得）——
     // 按「门店」索引存值，供横向宽表把3个板块按同一家店拼成一行
-    const expDefs=gdefs.map(d=>({n:d.n,rate:isRateDef(d)}));
+    const expDefs=gdefs.map(d=>({n:d.n,rate:isRateDef(d),abs:!!d.abs}));
     const expTot=['','合计（'+stores.length+'店）',''];
     gdefs.forEach(d=>{expTot.push(expNum(d,totalVal(d,stores,byStore,curDates)),expMom(d,totalMom(d,stores,byStore,period,mds)))});
     const expMap={};  // 店 → [值,环比,值,环比...]
@@ -2078,7 +2096,7 @@ function exportBoardExcel(){
   // 表头：商家ID/门店/城市类型 + 各板块所有指标（值、环比交替）；指标名前带板块序号避免重名
   const head=['商家ID','门店','城市类型'];
   groups.forEach((g,gi)=>g.defs.forEach(d=>{
-    head.push('['+(gi+1)+']'+d.n, '['+(gi+1)+']'+d.n+'·环比('+(d.rate?'pp':'%')+')');
+    head.push('['+(gi+1)+']'+d.n, '['+(gi+1)+']'+d.n+'·环比('+(d.abs?'分':d.rate?'pp':'%')+')');
   }));
   // 合计行：取第一个板块的合计（含ID/门店/城市三列），其余板块只拼数值
   const total=[...groups[0].total];
@@ -2186,7 +2204,7 @@ function renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds){
     const grpParts=[1,2,3,4].map(g=>{
       const items=xs.filter(z=>diagGroup(z.d.n)===g);
       if(!items.length)return '';
-      const txt=items.slice(0,3).map(z=>`${esc(z.d.n)} <span class="${z.m>0?'up':'down'}">${z.m>0?'+':''}${(z.m*100).toFixed(1)}${isRateDef(z.d)?'pp':'%'}</span>`).join('、');
+      const txt=items.slice(0,3).map(z=>`${esc(z.d.n)} <span class="${z.m>0?'up':'down'}">${momText(z.d,z.m)}</span>`).join('、');
       return `<div style="margin-bottom:2px"><b style="color:#7c3aed;font-size:10px">${grpName[g]}：</b>${txt}${items.length>3?' <span class="muted">等'+items.length+'项</span>':''}</div>`;
     }).filter(Boolean).join('');
     const pri=x.bad2>=2?'<span class="badge red">高</span>':(x.core>=2||x.score>=3?'<span class="badge amber">中</span>':'<span class="badge gray">低</span>');
@@ -2290,7 +2308,7 @@ function diagMetric(plat,store,def,curDates,period){
   const mine=rows.filter(r=>r.store_name===store);
   const prevDates=curDates.map(d=>shiftDate(d,period));  // 本期每个日期往前平移一周期，天数对齐
   const v=calcV(mine,def,curDates),pv=calcV(mine,def,prevDates);
-  let mom=null;if(v!=null&&pv!=null&&pv!==0)mom=isRateDef(def)?(v-pv):(v/pv-1);
+  let mom=null;if(v!=null&&pv!=null){if(def.abs||isRateDef(def))mom=v-pv;else if(pv!==0)mom=v/pv-1}
   // 水位：其他门店本期值，算本店优于多少比例（越大越好）
   const allStores=[...new Set(rows.map(r=>r.store_name))].filter(s=>s!==store);
   const others=allStores.map(s=>calcV(rows.filter(r=>r.store_name===s),def,curDates)).filter(x=>x!=null);
@@ -2517,7 +2535,7 @@ function renderDiag(plat){
   core.forEach(x=>{
     const val=fmtMetric(x.def,x.v);
     const cmp=isOut?`<span class="cmp" style="color:#7c3aed">${waterLabel(x.pct)}</span>`
-      :`<span class="cmp">${x.mom==null?'<span class="muted">环比-</span>':`<span class="${x.mom>0?'up':'down'}">${x.mom>0?'+':''}${(x.mom*100).toFixed(1)}${isRateDef(x.def)?'pp':'%'}</span>`}　<span style="color:#7c3aed">${waterLabel(x.pct)}</span></span>`;
+      :`<span class="cmp">${x.mom==null?'<span class="muted">环比-</span>':`<span class="${x.mom>0?'up':'down'}">${momText(x.def,x.mom)}</span>`}　<span style="color:#7c3aed">${waterLabel(x.pct)}</span></span>`;
     const isScore=!!(SCORE_DRILL[plat]&&SCORE_DRILL[plat][x.def.n]);
     const q=s=>JSON.stringify(s).replace(/"/g,'&quot;');
     const clk=isScore?` onclick="openScoreDrill(${q(plat)},${q(store)},${q(curDates)},${q(period)},${q(x.def.n)})" title="点击查看构成指标"`:'';
@@ -2554,7 +2572,7 @@ function renderDiag(plat){
   defs.forEach(def=>{
     const m=diagMetric(plat,store,def,curDates,period);
     html+=`<tr><td>${esc(def.n)}</td><td>${fmtMetric(def,m.v)}</td>`;
-    if(!isOut)html+=`<td>${m.mom==null?'-':`<span class="${m.mom>0?'up':'down'}">${m.mom>0?'+':''}${(m.mom*100).toFixed(1)}${isRateDef(def)?'pp':'%'}</span>`}</td>`;
+    if(!isOut)html+=`<td>${m.mom==null?'-':`<span class="${m.mom>0?'up':'down'}">${momText(def,m.mom)}</span>`}</td>`;
     html+=`<td>${waterLabel(m.pct)}</td></tr>`;
   });
   html+='</tbody></table></div></details></div>';
@@ -2567,7 +2585,7 @@ function openScoreDrill(plat,store,curDates,period,mainName){
   const isOut=diagMode[plat]==='out';
   const m=diagMetric(plat,store,mainDef,curDates,period);
   const dateLabel=curDates[0]+(curDates.length>1?' ~ '+curDates[curDates.length-1]:'');
-  const momFmt=(x,d)=>x==null?'-':(x>0?'+':'')+(x*100).toFixed(1)+(isRateDef(d||mainDef)?'pp':'%');
+  const momFmt=(x,d)=>momText(d||mainDef,x);
   const subs=(SCORE_DRILL[plat]&&SCORE_DRILL[plat][mainName])||[];
   const items=subs.map(s=>{
     const d=defs.find(x=>x.n===s.name);if(!d)return null;
