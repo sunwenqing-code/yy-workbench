@@ -243,6 +243,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 .sp-target em{font-style:normal;color:#dc2626;font-weight:700;font-size:14px}
 .sp-alt{color:#059669;font-size:11px}
 .sp-note{font-size:11px;color:#b45309;background:#fffbeb;border-radius:6px;padding:8px 10px;line-height:1.6}
+.sp-plan-main{margin-bottom:12px}
 .mt-target-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#334155;background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:8px 12px;margin-bottom:12px}
 .mt-target-bar input{width:64px;padding:4px 8px;border:1px solid #a5b4fc;border-radius:6px;font-size:13px;font-weight:600;color:#4338ca;text-align:center}
 .mt-target-quick{margin-left:auto;color:#64748b;font-size:11px}.mt-target-quick button{border:1px solid #c7d2fe;background:#fff;color:#4338ca;border-radius:5px;padding:2px 8px;margin-left:4px;cursor:pointer;font-size:11px}.mt-target-quick button:hover{background:#e0e7ff}
@@ -2752,66 +2753,88 @@ function buildDeepDiagnosis(plat,store,curDates,period,defs){
   }else headline='该店本期数据已更新，详见下方逐环诊断。';
   return{headline,blocks};
 }
-// ===== 淘宝闪购 · 评分提升计划 =====
-// 满意度 = (1×1★+2×2★+3×3★+4×4★+5×5★)÷总评价数；要让得分升到目标T，
-// 若只新增5★好评N条：(S+5N)/(C+N)≥T  →  N≥(T·C−S)/(5−T)，向上取整。
-// S=当前加权和，C=当前评价总数。展示「新增5★条数」与「把差评改为5★」两种路径。
-function satPlan(detail,curScore,target){
-  const cnt=String(detail||'').split(',').map(x=>parseInt(x,10)||0);
-  if(cnt.length!==5)return null;
-  const C=cnt.reduce((a,b)=>a+b,0);
-  const S=cnt.reduce((a,b,i)=>a+(i+1)*b,0);
-  const shown=curScore==null?(C?Math.round(S/C*10)/10:3.5):Number(curScore);
-  if(C===0)return{cnt,C:0,S:0,shown,target,needNew:null,note:'近60天暂无评价，得分3.5为系统默认。先引导顾客评价，积累评价数后再谈提分。'};
-  const needNew=target>=5?null:Math.max(0,Math.ceil((target*C-S)/(5-target)));
-  // 路径2：把低星评价改为5★（每条按 (5−原星级) 加分），优先改1★
-  let gain=S;const changes=[];
-  for(let star=1;star<=4;star++){
-    while(cnt[star-1]>0&&gain/C<target){cnt[star-1]--;gain+=(5-star);changes.push(star)}
-  }
-  const needChange=C?changes.length:0;
-  return{cnt:detail.split(',').map(x=>parseInt(x,10)||0),C,S,shown,target,
-    needNew,needChange,changedStars:changes,
-    note:shown>=target?'当前已达标，保持并继续积累好评即可。':''};
+// ===== 评分提升计划：按「目标综合体验分/综合评分」反推新增5★ =====
+// 官方权重：商品满意度30% + 包装满意度10% + 复购率得分20% + 食安负反馈得分20% + 消息回复得分10% + 服务负反馈得分10%
+// 新增好评只影响前两项（同一批评价同时抬口味与包装），其余60%权重项视为不变。
+const PLAN_TASTE_W=.3,PLAN_PACK_W=.1,PLAN_RATING_W=.4;
+let sgTarget=4.5;  // 闪购目标综合评分（默认4.5，可自定义）
+function planStarCnt(d){const a=String(d==null?'':d).split(',').map(x=>parseInt(x,10)||0);return a.length===5?a:[0,0,0,0,0]}
+function planOtherWeak(items){
+  return items.filter(x=>x.s!=null&&x.s!==''&&Number(x.s)<4.95)
+    .map(x=>({n:x.n,s:Number(x.s),w:x.w,loss:(5-Number(x.s))*x.w}))
+    .sort((a,b)=>b.loss-a.loss).slice(0,3)
+    .map(x=>`${x.n}（${x.s.toFixed(1)}分·权重${Math.round(x.w*100)}%）`).join('、');
 }
-function renderScorePlan(plat,store,isOut){
-  if(plat!=='闪购'||isOut)return '';
+// 美团：只有平均分+评价量，用闭式解
+function planNeedAvg(comp,taste,pack,C,T){
+  const base={C:C||0};
+  if(comp==null||taste==null||pack==null)return{...base,noData:true};
+  const A=PLAN_TASTE_W*Number(taste)+PLAN_PACK_W*Number(pack),K=Number(comp)-A,cap=PLAN_RATING_W*5+K;
+  Object.assign(base,{cap,A,K});
+  if(comp>=T)return{...base,done:true,need:0,after:Number(comp)};
+  if(!C||C<=0)return{...base,noData:true};
+  if(T>=cap-1e-6)return{...base,unreachable:true};
+  const n=Math.max(0,Math.ceil(C*(T-K-A)/(PLAN_RATING_W*5-(T-K))-1e-9));
+  const after=PLAN_TASTE_W*(Number(taste)*C+5*n)/(C+n)+PLAN_PACK_W*(Number(pack)*C+5*n)/(C+n)+K;
+  return{...base,need:n,after};
+}
+// 闪购：有星级明细，二分求达到目标综合评分的最小新增5★数
+function planNeedStars(comp,tD,pD,T){
+  const a=planStarCnt(tD),b=planStarCnt(pD),sum=x=>x.reduce((p,c)=>p+c,0),wsum=x=>x.reduce((p,c,i)=>p+(i+1)*c,0);
+  const Ct=sum(a),Cp=sum(b),base={C:Ct||Cp,Ct,Cp};
+  if(comp==null||!Ct||!Cp)return{...base,noData:true};
+  const St=wsum(a),Sp=wsum(b);
+  const A=PLAN_TASTE_W*St/Ct+PLAN_PACK_W*Sp/Cp,K=Number(comp)-A,cap=PLAN_RATING_W*5+K;
+  Object.assign(base,{cap,A,K,St,Sp});
+  if(comp>=T)return{...base,done:true,need:0,after:Number(comp)};
+  if(T>=cap-1e-6)return{...base,unreachable:true};
+  const after=n=>PLAN_TASTE_W*(St+5*n)/(Ct+n)+PLAN_PACK_W*(Sp+5*n)/(Cp+n)+K;
+  let lo=0,hi=Math.max(1,Ct,Cp);
+  while(after(hi)<T&&hi<1e7)hi*=2;
+  if(hi>=1e7)return{...base,unreachable:true};
+  while(lo<hi){const m=(lo+hi)>>1;if(after(m)>=T)hi=m;else lo=m+1}
+  return{...base,need:lo,after:after(lo)};
+}
+function planStatus(p,T,items,src){
+  if(p.noData)return `<div class="sp-note">近60天无评价数据，先引导顾客评价、积累评价量后再谈提分。</div>`;
+  if(p.done)return `<div class="sp-note">综合分当前已达标（目标 ${T.toFixed(1)}），保持并继续积累好评即可。</div>`;
+  if(p.unreachable)return `<div class="sp-note">仅靠新增5★不可达：把满意度拉满后，综合分上限约 <b>${p.cap.toFixed(2)}</b> 分，到不了 ${T.toFixed(1)}。需先修：${planOtherWeak(items)||'其他考核项'}。</div>`;
+  return `<div class="sp-target"><b>冲 ${T.toFixed(1)} 分</b><span>需新增 <em>${p.need}</em> 条 5★ 好评</span><span class="sp-alt">现有 ${p.C} 条评价 · 达标后综合分约 ${p.after.toFixed(2)} 分</span></div>`;
+}
+function sgScorePlanInner(store,isOut){
   const rows=scoreRows();
   const r=rows.find(x=>String(x[1]).replace(/（/g,'(').replace(/）/g,')').trim()===String(store).replace(/（/g,'(').replace(/）/g,')').trim())
         ||rows.find(x=>String(x[1]).includes(store.replace(/芋圆壹号/g,'').replace(/[()（）]/g,'')));
-  if(!r)return '';
+  if(!r)return '<div class="diag-sec"><h3>⑥ 评分提升计划 <span class="badge blue" style="margin-left:6px">淘宝闪购</span></h3><div class="sp-note">该门店未在闪购评分表中找到，请检查门店名是否一致，或重新上传评分表。</div></div>';
   const [sid,name,city,comp,taste,tasteD,pack,packD,rebateS,rebate,foodS,msgS,msg,svcS]=r;
   const f=v=>v==null||v===''?'-':(typeof v==='number'?v:Number(v)||v);
   const pct=v=>v==null?'-':(v*100).toFixed(1)+'%';
-  const T1=4.5,T2=4.8;
-  const tp=satPlan(tasteD,taste,T1),tp2=satPlan(tasteD,taste,T2);
-  const pp=satPlan(packD,pack,T1),pp2=satPlan(packD,pack,T2);
+  const T=sgTarget,tCnt=planStarCnt(tasteD),pCnt=planStarCnt(packD);
+  const plan=planNeedStars(comp,tasteD,packD,T);
+  const others=[{n:'复购率得分',s:rebateS,w:.2},{n:'食品安全负反馈得分',s:foodS,w:.2},{n:'消息回复率得分',s:msgS,w:.1},{n:'服务负反馈得分',s:svcS,w:.1}];
   const starBar=cnt=>{const C=cnt.reduce((a,b)=>a+b,0)||1;return [5,4,3,2,1].map((s,i)=>{
     const n=cnt[s-1],pctv=(n/C*100);
     return `<div class="sp-star"><span>${s}★</span><div class="sp-bar"><i style="width:${pctv}%"></i></div><span class="sp-n">${n}</span></div>`;
   }).join('')};
-  const satCard=(label,score,detail,pl1,pl2)=>{
-    const cur=pl1.shown;
-    let planHtml='';
-    if(pl1.C===0||cur>=T2){planHtml=`<div class="sp-note">${pl1.note||'当前已达标，保持并继续积累好评。'}</div>`}
-    else{
-      const toT1=pl1.needNew,toT2=pl2.needNew;
-      const rows=[];
-      if(cur<T1)rows.push(`<div class="sp-target"><b>冲 ${T1} 分</b><span>需新增 <em>${toT1==null?'-':toT1}</em> 条 5★ 好评</span>${pl1.needChange?`<span class="sp-alt">或把 ${pl1.needChange} 条低星评价改为 5★</span>`:''}</div>`);
-      rows.push(`<div class="sp-target"><b>冲 ${T2} 分</b><span>需新增 <em>${toT2==null?'-':toT2}</em> 条 5★ 好评</span>${pl2.needChange?`<span class="sp-alt">或把 ${pl2.needChange} 条低星评价改为 5★</span>`:''}</div>`);
-      planHtml=rows.join('');
-    }
-    return `<div class="sp-card"><div class="sp-card-h"><b>${label}</b><span class="sp-score">${f(score)} <small>分</small></span></div>
-      <div class="sp-cnt">近60天评价 ${pl1.C} 条</div><div class="sp-stars">${starBar(pl1.cnt)}</div>
-      <div class="sp-plan">${planHtml}</div></div>`;
+  const subAfter=(cnt,score)=>{
+    const C=cnt.reduce((a,b)=>a+b,0);
+    if(!(plan.need>0))return `<div class="sp-cnt">近60天评价 ${C} 条</div>`;
+    const S=cnt.reduce((a,b,i)=>a+(i+1)*b,0);
+    const v=C?(S+5*plan.need)/(C+plan.need):null;
+    return `<div class="sp-cnt">近60天评价 ${C} 条${v!=null?` · 新增后约 <b style="color:#dc2626">${v.toFixed(1)}</b> 分`:''}</div>`;
   };
-  // 排名制指标：只有得分，无法反推条数，给方向与当前表现
+  const satCard=(label,score,cnt)=>`<div class="sp-card"><div class="sp-card-h"><b>${label}</b><span class="sp-score">${f(score)} <small>分</small></span></div>
+      ${subAfter(cnt,score)}<div class="sp-stars">${starBar(cnt)}</div></div>`;
   const rankCard=(label,score,rateText,tip)=>`<div class="sp-rank"><div><b>${label}</b><span class="sp-rank-score">${f(score)} 分</span></div><div class="sp-rank-rate">${rateText}</div><div class="sp-rank-tip">${tip}</div></div>`;
-  // 综合评分构成（官方：商品质量分80% + 服务体验分20%）
-  const compPart=(f(taste)*0.3+f(pack)*0.1+f(rebateS)*0.2+f(foodS)*0.2); // 仅为示意，实际商品质量分是平台综合分
   return `<div class="diag-sec"><h3>⑥ 评分提升计划 <span class="badge blue" style="margin-left:6px">淘宝闪购</span></h3>
-    <div class="sp-note" style="margin-bottom:10px">综合评分 <b style="color:#dc2626;font-size:14px">${f(comp)}</b> = 商品质量分×80% + 服务体验分×20%。下面按平台公式，用本店当前评价数反推「新增多少条 5★ 好评」可到达目标分。</div>
-    <div class="sp-grid">${satCard('口味满意度',taste,tasteD,tp,tp2)}${satCard('包装满意度',pack,packD,pp,pp2)}</div>
+    <div class="sp-note" style="margin-bottom:8px">综合评分 <b style="color:#dc2626;font-size:14px">${f(comp)}</b> = 商品满意度×30% + 包装满意度×10% + 复购率得分×20% + 食安负反馈得分×20% + 消息回复率得分×10% + 服务负反馈得分×10%。目标分按综合评分算，新增好评同时抬口味与包装，其余项视为不变。</div>
+    <div class="mt-target-bar"><label>目标综合评分：</label>
+      <input type="number" id="sgTargetInput" min="0.1" max="4.9" step="0.1" value="${T.toFixed(1)}" onchange="setScoreTarget(this.value)" onkeydown="if(event.key==='Enter')this.blur()">
+      <span>分（0.1~4.9，可自定义）</span>
+      <span class="mt-target-quick">快捷：<button onclick="setScoreTarget(4.5)">4.5</button><button onclick="setScoreTarget(4.7)">4.7</button><button onclick="setScoreTarget(4.8)">4.8</button></span>
+    </div>
+    <div class="sp-plan-main">${planStatus(plan,T,others,'闪购评分表')}</div>
+    <div class="sp-grid">${satCard('口味满意度',taste,tCnt)}${satCard('包装满意度',pack,pCnt)}</div>
     <div class="sp-rank-title">其他考核项（排名折算分 · 给提升方向，不硬算条数）</div>
     <div class="sp-rank-grid">
       ${rankCard('复购率得分',rebateS,'复购率 '+pct(rebate),'复购率越高、排名越靠前，得分越高。引导二次下单、复购券。')}
@@ -2819,8 +2842,19 @@ function renderScorePlan(plat,store,isOut){
       ${rankCard('消息回复率得分',msgS,'回复率 '+pct(msg),'5分钟内回复顾客会话，开智能回复兜底。')}
       ${rankCard('服务负反馈得分',svcS,'客诉/售后/评价负反馈','降低客诉与差评，同一订单多渠道反馈只记最高权重。')}
     </div>
-    <div class="sp-foot">算法：满意度=(1×1★+2×2★+3×3★+4×4★+5×5★)÷总评价数；新增 N 条5★后得分=(S+5N)÷(C+N)，反推 N=(目标×C−S)÷(5−目标) 向上取整。数据来自闪购评分明细表${scoreData.length?'（云端）':'（内置快照）'}。</div>
+    <div class="sp-foot">算法：新增 N 条5★后口味=(S口味+5N)÷(C口味+N)、包装=(S包装+5N)÷(C包装+N)，二分求达到目标综合评分的最小 N；其余60%权重项视为不变。数据来自闪购评分明细表${scoreData.length?'（云端）':'（内置快照）'}。</div>
   </div>`;
+}
+function renderScorePlan(plat,store,isOut){
+  if(plat!=='闪购'||isOut)return '';
+  return `<div id="sgPlanBox">${sgScorePlanInner(store,isOut)}</div>`;
+}
+function setScoreTarget(v){
+  const x=parseFloat(v);
+  if(!isFinite(x)||x<=0||x>=5){toast('目标分需在 0.1~4.9 之间');const inp=$('sgTargetInput');if(inp)inp.value=sgTarget.toFixed(1);return}
+  sgTarget=Math.round(x*10)/10;
+  const c=diagCfg('闪购'),store=$(c.store).value,isOut=diagMode['闪购']==='out';
+  const box=$('sgPlanBox');if(box)box.innerHTML=sgScorePlanInner(store,isOut);
 }
 // ===== 美团 · 评分提升计划（无星级明细，用平均分+评价量精确反推）=====
 // 新增 N 条5★把满意度从 S 提到目标 T：(S·C+5N)/(C+N)≥T → N≥C(T−S)/(5−T) 向上取整
@@ -2837,38 +2871,36 @@ function mtScoreFind(store){
       ||rows.find(x=>norm(x[1]).includes(key.replace(/芋圆壹号/g,'').replace(/[()（）]/g,''))&&key.replace(/芋圆壹号/g,'').replace(/[()（）]/g,'').length>1);
 }
 function mtScorePlanInner(store,isOut){
-  const r=mtScoreFind(store);
-  if(!r)return '<div class="diag-sec"><h3>⑦ 评分提升计划 <span class="badge blue" style="margin-left:6px">美团</span></h3><div class="sp-note">该门店未在美团评分表中找到，请检查门店名是否一致，或重新上传评分表。</div></div>';
+  const r0=mtScoreFind(store);
+  if(!r0)return '<div class="diag-sec"><h3>⑦ 评分提升计划 <span class="badge blue" style="margin-left:6px">美团</span></h3><div class="sp-note">该门店未在美团评分表中找到，请检查门店名是否一致，或重新上传评分表。</div></div>';
+  // 云端18列（多「旧体系评分」），内置快照17列；统一补成18列避免 cnt 错位
+  const r=r0.length===17?[...r0.slice(0,16),null,r0[16]]:r0;
   // [id,name,city,comp,quality,service,taste,pack,rebateS,rebate,foodS,food,msgS,msg,svcS,svc,old,cnt]
   const [sid,name,city,comp,quality,service,taste,pack,rebateS,rebate,foodS,food,msgS,msg,svcS,svc,old,cnt]=r;
   const f=v=>v==null||v===''?'-':(typeof v==='number'?v:v);
   const pct=v=>v==null?'-':(v>1.5?v.toFixed(1)+'%':(v*100).toFixed(1)+'%');
   const T=mtTarget;
-  const tNeed=mtPlanNeed(cnt,taste,T),pNeed=mtPlanNeed(cnt,pack,T);
-  const scoreCard=(label,score,need)=>{
-    const cur=(score==null?null:Number(score));
-    let plan;
-    if(cnt<=0)plan='<div class="sp-note">近60天无评价，先引导顾客评价、积累评价量后再谈提分。</div>';
-    else if(cur==null)plan='<div class="sp-note">该项暂无评分数据。</div>';
-    else if(cur>=T)plan=`<div class="sp-note">当前 <b style="color:#16a34a">${cur.toFixed(1)}</b> 分已达标（目标 ${T.toFixed(1)}），保持并继续积累好评即可。</div>`;
-    else{
-      const after=((cur*cnt+5*need)/(cnt+need)).toFixed(2);
-      plan=`<div class="sp-target"><b>冲 ${T.toFixed(1)} 分</b><span>需新增 <em>${need}</em> 条 5★ 好评</span><span class="sp-alt">现有 ${cnt} 条评价 · 达标后 ${after} 分</span></div>`;
-    }
+  const plan=planNeedAvg(comp,taste,pack,cnt,T);
+  const others=[{n:'复购率得分',s:rebateS,w:.2},{n:'食品安全负反馈得分',s:foodS,w:.2},{n:'消息回复率得分',s:msgS,w:.1},{n:'服务负反馈得分',s:svcS,w:.1}];
+  const scoreCard=(label,score)=>{
+    const cur=(score==null||score===''?null:Number(score));
+    let extra='';
+    if(plan.need>0&&cur!=null&&cnt>0)extra=`新增 ${plan.need} 条后约 <b style="color:#dc2626">${((cur*cnt+5*plan.need)/(cnt+plan.need)).toFixed(1)}</b> 分`;
     return `<div class="sp-card"><div class="sp-card-h"><b>${label}</b><span class="sp-score">${f(score)} <small>分</small></span></div>
-      <div class="sp-cnt">近60天评价 ${cnt} 条 · 当前与目标差 ${(cur==null?'-':(T-cur).toFixed(1))} 分</div>
-      <div class="sp-plan">${plan}</div></div>`;
+      <div class="sp-cnt">近60天评价 ${cnt} 条 · 距满分 ${cur==null?'-':(5-cur).toFixed(1)} 分</div>
+      <div class="sp-plan">${extra?`<div class="sp-cnt">${extra}</div>`:''}</div></div>`;
   };
   const rankCard=(label,score,rateText,tip)=>`<div class="sp-rank"><div><b>${label}</b><span class="sp-rank-score">${f(score)} 分</span></div><div class="sp-rank-rate">${rateText}</div><div class="sp-rank-tip">${tip}</div></div>`;
   const src=mtScoreData.length?'（云端）':'（内置快照）';
   return `<div class="diag-sec"><h3>⑦ 评分提升计划 <span class="badge blue" style="margin-left:6px">美团</span></h3>
-    <div class="sp-note" style="margin-bottom:8px">新评分体系：总分 <b style="color:#dc2626;font-size:14px">${f(comp)}</b> = 商品质量分×80% + 服务体验分×20%。美团后台<strong>未给星级分布、只有近60天评价量</strong>，故按「平均分 + 评价量」用公式精确反推需新增几条 5★，不做星级估算。</div>
-    <div class="mt-target-bar"><label>目标满意度：</label>
+    <div class="sp-note" style="margin-bottom:8px">新评分体系：总分 <b style="color:#dc2626;font-size:14px">${f(comp)}</b> = 商品质量分×80% + 服务体验分×20%（拆开为商品满意度30% + 包装满意度10% + 复购率得分20% + 食安负反馈得分20% + 消息回复率得分10% + 服务负反馈得分10%）。目标分按<strong>综合体验分</strong>算，新增好评同时抬口味与包装，其余项不变。美团后台未给星级分布、只有近60天评价量，按平均分+评价量反推。</div>
+    <div class="mt-target-bar"><label>目标综合体验分：</label>
       <input type="number" id="mtTargetInput" min="0.1" max="4.9" step="0.1" value="${T.toFixed(1)}" onchange="setMtTarget(this.value)" onkeydown="if(event.key==='Enter')this.blur()">
       <span>分（0.1~4.9，可自定义）</span>
       <span class="mt-target-quick">快捷：<button onclick="setMtTarget(4.5)">4.5</button><button onclick="setMtTarget(4.7)">4.7</button><button onclick="setMtTarget(4.8)">4.8</button></span>
     </div>
-    <div class="sp-grid">${scoreCard('商品满意度（口味）',taste,tNeed)}${scoreCard('包装满意度',pack,pNeed)}</div>
+    <div class="sp-plan-main">${planStatus(plan,T,others,'美团评分表')}</div>
+    <div class="sp-grid">${scoreCard('商品满意度（口味）',taste)}${scoreCard('包装满意度',pack)}</div>
     <div class="sp-rank-title">其他考核项（排名折算分 · 给提升方向，不硬算条数）</div>
     <div class="sp-rank-grid">
       ${rankCard('复购率得分',rebateS,'复购率 '+pct(rebate),'引导二次下单、复购券；复购率越高、排名越靠前，得分越高。')}
@@ -2876,7 +2908,7 @@ function mtScorePlanInner(store,isOut){
       ${rankCard('消息回复率得分',msgS,'回复率 '+pct(msg),'5分钟内回复顾客会话，开智能回复兜底。')}
       ${rankCard('服务负反馈得分',svcS,'负反馈率 '+pct(svc),'降低客诉与差评，同订单多渠道反馈只记最高权重。')}
     </div>
-    <div class="sp-foot">算法：现有 C=${cnt} 条评价、平均分为 S，新增 N 条5★后得分=(S·C+5N)÷(C+N)；令其≥目标 T，反推 N=(T·C−S·C)÷(5−T) 向上取整。两项满意度共用「近60天评价量」。数据来自美团评分表${src}。</div>
+    <div class="sp-foot">算法：现有 C=${cnt} 条评价；新增 N 条5★后口味=(口味×C+5N)÷(C+N)、包装=(包装×C+5N)÷(C+N)，综合分=(口味'×30%+包装'×10%)+其他60%权重项，反推达目标的最小 N。数据来自美团评分表${src}。</div>
   </div>`;
 }
 function renderMtScorePlan(plat,store,isOut){
