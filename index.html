@@ -2321,7 +2321,8 @@ function exportPriorityDiag(){
   if(!sec){toast('暂无清单可导出');return}
   const rows=[...sec.querySelectorAll('tbody tr')];
   if(!rows.length){toast('暂无清单可导出');return}
-  const head=['优先级','环比榜/影响榜','平台','门店','有效订单','营收','其他下滑指标','诊断状态'];
+  const scoreCol=curPlat==='美团'?'综合体验分':'店铺评分';
+  const head=['优先级','环比榜/影响榜','平台','门店','有效订单','营收',scoreCol,'其他下滑指标','诊断状态','操作'];
   const escCsv=v=>'"'+String(v==null?'':v).replace(/"/g,'""').replace(/<br>/g,' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim()+'"';
   const lines=[head.map(escCsv).join(',')];
   rows.forEach(r=>{
@@ -2375,9 +2376,13 @@ function renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds){
   if(!stores.length||!curDates.length)return '';
   const revName=curPlat==='美团'?'订单收入':'营业额';
   const revDef=defs.find(d=>d.n===revName), ordDef=defs.find(d=>d.n==='有效订单');
+  // 主评分：美团=综合体验分，闪购=店铺评分；显示值走新评分表，环比仍走原数据源（与看板一致）
+  const scoreDef=defs.find(d=>d.n===(curPlat==='美团'?'综合体验分':'店铺评分'));
   // 核心指标：有效订单、营收的环比跌幅——优先看这两个下滑大的
-  const core={};const coreVals={};
+  const core={};const coreVals={};const scoreVals={},scoreMs={};
   for(const st of stores){
+    scoreVals[st]=scoreDef?dispVal(byStore,st,scoreDef,curDates):null;
+    scoreMs[st]=scoreDef?momVal(byStore,st,scoreDef,period,mds):null;
     const rm=revDef?momVal(byStore,st,revDef,period,mds):null;
     const om=ordDef?momVal(byStore,st,ordDef,period,mds):null;
     const revCur=revDef?cellVal(byStore,st,revDef,mds[period].cur):null, revPrev=revDef?cellVal(byStore,st,revDef,mds[period].prev):null;
@@ -2441,14 +2446,14 @@ function renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds){
     <div class="board-filters" style="margin:8px 0;background:#fff7ed;border:0;padding:0"><div class="fgroup"><label>优先级</label><div style="display:flex;gap:3px">${lvlBtns}</div></div><div class="fgroup"><label>诊断状态</label><select onchange="setPriFilter('status',this.value)" style="padding:3px 6px;font-size:11px">${statusOpts}</select></div><div class="fgroup"><label>跌幅门槛</label><select onchange="setPriFilter('minDrop',+this.value)" style="padding:3px 6px;font-size:11px">${dropOpts}</select></div></div>`;
   if(!view.length)return h+'<div class="diag-note">当前筛选条件下没有符合条件的商家，试试放宽筛选。</div></div>';
   h+=`<div class="diag-note" style="margin-bottom:10px">当前按<b>${modeLabel[priSort.mode]}</b>${priSort.dir==='desc'?'从高到低':'从低到高'}排列。核心看<b>有效订单 + 营收收入</b>，排名列同时给「环比榜/影响榜」。点「去诊断」带入当前日期与周期。</div>`;
-  h+='<div class="tbl-wrap"><table class="mod-table"><thead><tr><th>优先级</th><th>环比榜/影响榜</th><th>平台</th><th class="store-col">门店</th><th>有效订单</th><th>'+esc(revName)+'</th><th>其他下滑指标（流量漏斗 → 店铺评价商品 → 补贴率）</th><th>诊断状态</th><th>操作</th></tr></thead><tbody>';
+  h+='<div class="tbl-wrap"><table class="mod-table"><thead><tr><th>优先级</th><th>环比榜/影响榜</th><th>平台</th><th class="store-col">门店</th><th>有效订单</th><th>'+esc(revName)+'</th><th>'+(curPlat==='美团'?'综合体验分':'店铺评分')+'</th><th>其他下滑指标（流量漏斗 → 店铺评价商品 → 补贴率）</th><th>诊断状态</th><th>操作</th></tr></thead><tbody>';
   const grpName={1:'流量',2:'店铺/评价/商品',3:'补贴率',4:'其他'};
   view.forEach((x,i)=>{
     // 按分组排序：组1→2→3→4，组内按严重度
     const xs=x.detail.sort((a,b)=>diagGroup(a.d.n)-diagGroup(b.d.n)||(b.cl==='bad2')-(a.cl==='bad2')||a.m-b.m);
     // 分组展示，每组最多3项
     const grpParts=[1,2,3,4].map(g=>{
-      const items=xs.filter(z=>diagGroup(z.d.n)===g);
+      const items=xs.filter(z=>diagGroup(z.d.n)===g&&z.d.n!==(curPlat==='美团'?'综合体验分':'店铺评分'));
       if(!items.length)return '';
       const txt=items.slice(0,3).map(z=>`${esc(z.d.n)} <span class="${z.m>0?'up':'down'}">${momText(z.d,z.m)}</span>`).join('、');
       return `<div style="margin-bottom:2px"><b style="color:#7c3aed;font-size:10px">${grpName[g]}：</b>${txt}${items.length>3?' <span class="muted">等'+items.length+'项</span>':''}</div>`;
@@ -2462,7 +2467,9 @@ function renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds){
     // 核心单元格：本期值 + 环比% + 绝对值变化
     const diffFmt=(d,isInt)=>d==null?'':` <span class="${d>0?'up':'down'}" style="font-size:10px">(${d>0?'+':''}${isInt?Math.round(d):d.toFixed(0)})</span>`;
     const coreCell=(val,mom,diff,isInt)=>`${val==null?'-':(isInt?Math.round(val).toLocaleString('zh-CN'):val.toFixed(val>=1000?0:1))}<br><span class="${mom==null?'muted':(mom>0?'up':'down')}" style="font-size:11px">${mom==null?'-':(mom>0?'+':'')+(mom*100).toFixed(1)+'%'}</span>${diffFmt(diff,isInt)}`;
-    h+=`<tr><td>${i+1} ${pri}</td><td>${rankCell}</td><td><span class="badge ${curPlat==='美团'?'amber':'blue'}">${esc(curPlat)}</span></td><td class="store-col">${esc(x.st.replace('芋圆壹号',''))}</td><td>${coreCell(ov,oc,od,true)}</td><td>${coreCell(rv,rc,rd,false)}</td><td style="white-space:normal;max-width:500px;font-size:11px">${grpParts||'<span class="muted">无</span>'}</td><td>${stSel}</td><td><button class="btn" style="padding:3px 8px" onclick="goDiag('${esc(x.st).replace(/'/g,"\\'")}')">去诊断</button></td></tr>`;
+    const sv=scoreVals[x.st],sm=scoreMs[x.st];
+    const scoreCell=`<td>${sv==null?'-':Number(sv).toFixed(1)}<br><span class="${sm==null?'muted':(sm>0?'up':'down')}" style="font-size:11px">${sm==null?'-':momText(scoreDef,sm)}</span></td>`;
+    h+=`<tr><td>${i+1} ${pri}</td><td>${rankCell}</td><td><span class="badge ${curPlat==='美团'?'amber':'blue'}">${esc(curPlat)}</span></td><td class="store-col">${esc(x.st.replace('芋圆壹号',''))}</td><td>${coreCell(ov,oc,od,true)}</td><td>${coreCell(rv,rc,rd,false)}</td>${scoreCell}<td style="white-space:normal;max-width:500px;font-size:11px">${grpParts||'<span class="muted">无</span>'}</td><td>${stSel}</td><td><button class="btn" style="padding:3px 8px" onclick="goDiag('${esc(x.st).replace(/'/g,"\\'")}')">去诊断</button></td></tr>`;
   });
   h+='</tbody></table></div></div>';
   return h;
