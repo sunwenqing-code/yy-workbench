@@ -2061,6 +2061,7 @@ function renderSummary(){
     // 指标组：与每日明细一致，去掉分平台营收两列（商家明细是单店维度，平台由上方tab决定）
     const SG=[
       {k:'rev', n:'总营收(¥)', f:1, pp:false},
+      {k:'dayrev',n:'日均收入(¥)', f:1, pp:false},
       {k:'order',n:'有效订单', f:0, pp:false},
       {k:'aov', n:'客单价(¥)', f:2, pp:false},
       {k:'expo',n:'曝光人数', f:0, pp:false},
@@ -2069,26 +2070,37 @@ function renderSummary(){
       {k:'ocr', n:'下单转化率', f:3, pp:true},
       {k:'rep', n:'复购率', f:3, pp:true},
     ];
+    const nDays=dates.length;
+    // 统一取值：dayrev=该店营收÷本期天数；rep=存量型；其余直取
+    const pick=(g,obj,repObj)=>g.k==='dayrev'?obj.rev/nDays:(g.k==='rep'?repObj:obj[g.k]);
     let sThead='<tr><th rowspan="2" style="min-width:150px">门店</th>';
     SG.forEach(g=>{sThead+=`<th colspan="3" style="min-width:150px">${g.n}</th>`});
     sThead+='</tr><tr>';
     SG.forEach(g=>{sThead+='<th>本期</th><th>周环比</th><th>月环比</th>'});
     sThead+='</tr>';
     html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">商家明细（按门店）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 合计视图下同一店名两平台合并 · 按本期营收降序 · 率型环比用pp · 复购率取区间最后一天值（存量型）</span><span style="font-size:11px;color:var(--muted)">共 ${rowsStore.length} 家</span></div>`;
+    // 店均日收入汇总条：分母固定24家负责门店，分美团/闪购/合计
+    {
+      const DENOM=24;
+      const mt=smVal('美团',dates,'money')/nDays/DENOM;
+      const sg=smVal('闪购',dates,'money')/nDays/DENOM;
+      const all=(smVal('美团',dates,'money')+smVal('闪购',dates,'money'))/nDays/DENOM;
+      const box=(label,val,color)=>`<div style="flex:1;min-width:150px;border:1px solid var(--border);border-radius:8px;padding:9px 12px"><div style="font-size:11px;color:var(--muted);margin-bottom:3px">${label}</div><div style="font-size:18px;font-weight:600;color:${color};font-variant-numeric:tabular-nums">¥${val.toLocaleString('zh-CN',{maximumFractionDigits:0})}<span style="font-size:11px;color:var(--muted);font-weight:400"> /店/天</span></div></div>`;
+      html+=`<div style="background:#f8fafc;border:1px dashed #c7d2fe;border-radius:10px;padding:10px 12px;margin-bottom:12px"><div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap"><span style="font-weight:600;font-size:13px">店均日收入</span><span style="font-size:11px;color:var(--muted)">周期总营收 ÷ ${nDays}天 ÷ ${DENOM}家负责门店（未按实际有数据店数）</span></div><div style="display:flex;gap:10px;flex-wrap:wrap">${box('美团店均',mt,'#f59e0b')}${box('淘宝闪购店均',sg,'#3b82f6')}${box('合计店均',all,'#6366f1')}</div></div>`;
+    }
     html+=`<div style="overflow:auto;max-height:460px"><table class="mod-table" style="width:100%;white-space:nowrap"><thead>${sThead}</thead><tbody>`;
     // 合计行
     html+='<tr style="background:#eef2ff;font-weight:600"><td>合计</td>';
     SG.forEach(g=>{
-      const isRep=g.k==='rep';
-      const v=isRep?totRep.c:cTot[g.k],pv=isRep?totRep.w:wTot[g.k],mv=isRep?totRep.m:mTot[g.k];
+      const v=pick(g,cTot,totRep.c),pv=pick(g,wTot,totRep.w),mv=pick(g,mTot,totRep.m);
       html+=`<td>${mf(g,v)}</td><td>${mcell(g,v,pv)}</td><td>${mcell(g,v,mv)}</td>`;
     });
     html+='</tr>';
     rowsStore.forEach(r=>{
       html+=`<tr><td title="${r.st}">${r.st}</td>`;
       SG.forEach(g=>{
-        const v=r.c[g.k];
-        html+=`<td>${mf(g,v)}</td><td>${mcell(g,v,r.w[g.k])}</td><td>${mcell(g,v,r.m[g.k])}</td>`;
+        const v=pick(g,r.c,r.c.rep),pv=pick(g,r.w,r.w.rep),mv=pick(g,r.m,r.m.rep);
+        html+=`<td>${mf(g,v)}</td><td>${mcell(g,v,pv)}</td><td>${mcell(g,v,mv)}</td>`;
       });
       html+='</tr>';
     });
