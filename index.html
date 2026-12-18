@@ -1762,6 +1762,16 @@ function storeIdByNameMap(){
 // 数据不删（留在云端），只在取数层过滤。用「档案店名 → 门店ID → 所有同ID别名」把改名店一并纳入，
 // 避免「时代店 / 温州鹿城时代广场店」这种同ID不同名被误剔除。
 // 返回 Set(归一化店名)；档案未维护该平台时返回 null（不过滤，防止全空）。
+// 非负责门店黑名单：按门店编号排除（含同ID别名），数据保留在云端但看板全域不显示
+const HIDDEN_STORE_IDS=new Set(['527736232','1164143380','1349684628','1289240103']);
+let _hiddenNames=null;
+function buildHiddenNames(){
+  const s=new Set();
+  if(!rawData.length)return s;
+  const map=storeIdByNameMap();
+  for(const k in map)if(HIDDEN_STORE_IDS.has(String(map[k]).trim()))s.add(k.split('|')[1]);
+  return s;
+}
 let _archWhiteCache=null;
 function archivedNames(plat){
   if(!_archWhiteCache)_archWhiteCache={};
@@ -1787,8 +1797,10 @@ function archivedNames(plat){
   _archWhiteCache[plat]=result;
   return result;
 }
-function resetArchWhite(){_archWhiteCache=null}
+function resetArchWhite(){_archWhiteCache=null;_hiddenNames=null}
 function inArchive(plat,storeName){
+  if(!_hiddenNames)_hiddenNames=buildHiddenNames();
+  if(_hiddenNames.has(normStore(storeName)))return false;  // 非负责店：全域剔除
   const white=archivedNames(plat);
   return !white||white.has(normStore(storeName));
 }
