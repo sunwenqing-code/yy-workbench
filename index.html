@@ -2021,6 +2021,63 @@ function renderSummary(){
   // 趋势图（沿用原折线，用订单+营收）
   const chartRows=daily.map(r=>({ds:r.ds,orders:r.c.order,rev:r.c.rev}));
   html+=`<div style="display:flex;gap:16px;margin-top:14px"><div style="flex:1;min-width:280px"><div id="smTrend" style="height:300px"></div></div></div></div>`;
+  // ============ 商家明细（按门店逐行）============
+  {
+    // 收集当前平台集合下的所有店名（用归一名合并全角/半角括号别名）
+    const storeNames=[...new Set(plats.flatMap(p=>smRows(p).filter(r=>dates.includes(r.data_date)).map(r=>normStore(r.store_name))))].sort();
+    // 合并聚合：合计时同一归一店名把两平台原始量相加，再重算率型指标
+    const aggStore=(st,ds)=>{
+      let rev=0,order=0,expo=0,enter=0,buy=0;
+      for(const p of plats){
+        for(const r of smRows(p)){
+          if(normStore(r.store_name)!==st||!ds.includes(r.data_date))continue;
+          const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;
+          rev+=Number(f[smField(p)]||0);order+=Number(f['有效订单']||0);
+          expo+=Number(f['曝光人数']||0);enter+=Number(f[p==='美团'?'入店人数':'进店人数']||0);
+          buy+=Number(f['下单人数']||0);
+        }
+      }
+      return {rev,order,expo,enter,buy,aov:order?rev/order:null,cvr:expo?enter/expo:null,ocr:enter?buy/enter:null};
+    };
+    const prevD={周:dates.map(d=>smShiftDay(d,'周')),月:dates.map(d=>smShiftDay(d,'月'))};
+    const rowsStore=storeNames.map(st=>{
+      const c=aggStore(st,dates);
+      return{st,c,w:aggStore(st,prevD.周),m:aggStore(st,prevD.月)};
+    }).filter(r=>r.c.rev>0||r.c.order>0).sort((a,b)=>b.c.rev-a.c.rev);
+    // 指标组：与每日明细一致，去掉分平台营收两列（商家明细是单店维度，平台由上方tab决定）
+    const SG=[
+      {k:'rev', n:'总营收(¥)', f:1, pp:false},
+      {k:'order',n:'有效订单', f:0, pp:false},
+      {k:'aov', n:'客单价(¥)', f:2, pp:false},
+      {k:'expo',n:'曝光人数', f:0, pp:false},
+      {k:'enter',n:'进店人数', f:0, pp:false},
+      {k:'cvr', n:'进店转化率', f:3, pp:true},
+      {k:'ocr', n:'下单转化率', f:3, pp:true},
+    ];
+    let sThead='<tr><th rowspan="2" style="min-width:150px">门店</th>';
+    SG.forEach(g=>{sThead+=`<th colspan="3" style="min-width:150px">${g.n}</th>`});
+    sThead+='</tr><tr>';
+    SG.forEach(g=>{sThead+='<th>本期</th><th>周环比</th><th>月环比</th>'});
+    sThead+='</tr>';
+    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">商家明细（按门店）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 合计视图下同一店名两平台合并 · 按本期营收降序 · 率型环比用pp</span><span style="font-size:11px;color:var(--muted)">共 ${rowsStore.length} 家</span></div>`;
+    html+=`<div style="overflow:auto;max-height:460px"><table class="mod-table" style="width:100%;white-space:nowrap"><thead>${sThead}</thead><tbody>`;
+    // 合计行
+    html+='<tr style="background:#eef2ff;font-weight:600"><td>合计</td>';
+    SG.forEach(g=>{
+      const v=cTot[g.k];
+      html+=`<td>${mf(g,v)}</td><td>${mcell(g,v,wTot[g.k])}</td><td>${mcell(g,v,mTot[g.k])}</td>`;
+    });
+    html+='</tr>';
+    rowsStore.forEach(r=>{
+      html+=`<tr><td title="${r.st}">${r.st}</td>`;
+      SG.forEach(g=>{
+        const v=r.c[g.k];
+        html+=`<td>${mf(g,v)}</td><td>${mcell(g,v,r.w[g.k])}</td><td>${mcell(g,v,r.m[g.k])}</td>`;
+      });
+      html+='</tr>';
+    });
+    html+='</tbody></table></div></div>';
+  }
   box.innerHTML=html;
   drawSmTrend(chartRows,tabLabel);
 }
