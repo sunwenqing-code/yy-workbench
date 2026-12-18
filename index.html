@@ -704,6 +704,7 @@ async function loadAll(){
       if(part.length<1000)break;
     }
     rawData=allRows;
+    resetArchWhite();  // 原始数据/档案变了，重建门店档案白名单
     // 分析快照表可能未建，单独容错，不影响其他模块
     boardSnap={};
     try{
@@ -1742,7 +1743,7 @@ async function uploadMtScore(file){
 // ---------- 筛选 ----------
 function toggleMsStore(){const d=$('ms-store-dropdown');d.style.display=d.style.display==='block'?'none':'block'}
 function setMsStoreAll(v){selStores=v?new Set(allStoresRaw()):new Set();syncMs();renderBoard()}
-function allStoresRaw(){return[...new Set(rawData.filter(r=>r.platform===curPlat).map(r=>r.store_name))].sort()}
+function allStoresRaw(){return[...new Set(rawData.filter(r=>r.platform===curPlat&&inArchive(curPlat,r.store_name)).map(r=>r.store_name))].sort()}
 // 门店ID映射（看板用）：从原始数据 fields 提取，按「平台|归一化店名」索引（美团=门店id，闪购=门店编号）
 // 注意：下方批量导入处的 storeIdMap(plat) 返回结构相反（ID→店名），两者必须不同名，否则后者覆盖前者导致看板ID全空
 // 不缓存：rawData 异步加载，缓存可能在数据就绪前被写成空；1920行实时遍历代价可忽略
@@ -1756,6 +1757,40 @@ function storeIdByNameMap(){
     if(id)m[r.platform+'|'+normStore(r.store_name)]=id;
   }
   return m;
+}
+// ===== 门店档案白名单：看板只显示门店档案里维护的店 =====
+// 数据不删（留在云端），只在取数层过滤。用「档案店名 → 门店ID → 所有同ID别名」把改名店一并纳入，
+// 避免「时代店 / 温州鹿城时代广场店」这种同ID不同名被误剔除。
+// 返回 Set(归一化店名)；档案未维护该平台时返回 null（不过滤，防止全空）。
+let _archWhiteCache=null;
+function archivedNames(plat){
+  if(!_archWhiteCache)_archWhiteCache={};
+  if(_archWhiteCache[plat]!==undefined)return _archWhiteCache[plat];
+  const arch=stores.filter(x=>x.platform===plat&&x.store_name);
+  let result=null;
+  if(arch.length){
+    const idMap=storeIdByNameMap();                       // 平台|店名 → ID
+    const ids=new Set(),names=new Set();
+    arch.forEach(a=>{
+      const n=normStore(a.store_name);names.add(n);
+      const id=idMap[plat+'|'+n];if(id)ids.add(id);
+    });
+    // 纳入所有同ID别名
+    for(const r of rawData){
+      if(r.platform!==plat)continue;
+      const n=normStore(r.store_name);
+      const id=idMap[plat+'|'+n];
+      if(id&&ids.has(id))names.add(n);
+    }
+    result=names;
+  }
+  _archWhiteCache[plat]=result;
+  return result;
+}
+function resetArchWhite(){_archWhiteCache=null}
+function inArchive(plat,storeName){
+  const white=archivedNames(plat);
+  return !white||white.has(normStore(storeName));
 }
 function storeIdOf(platform,storeName){
   if(!rawData.length)return '';
@@ -1834,7 +1869,7 @@ function smDates(){
   const lo=s||all[all.length-1],hi=e||all[0];
   return all.filter(d=>d>=lo&&d<=hi).sort();
 }
-function smRows(plat){const ids=multiStoreCfg.summary.sel;return rawData.filter(r=>r.platform===plat&&(!ids.size||ids.has(r.store_name)||[...ids].some(x=>normStore(x)===normStore(r.store_name)))&&focusMatch(r.store_name)&&regionMatch(r.store_name))}
+function smRows(plat){const ids=multiStoreCfg.summary.sel;return rawData.filter(r=>r.platform===plat&&inArchive(plat,r.store_name)&&(!ids.size||ids.has(r.store_name)||[...ids].some(x=>normStore(x)===normStore(r.store_name)))&&focusMatch(r.store_name)&&regionMatch(r.store_name))}
 function smVal(plat,dates,metric){const rows=smRows(plat).filter(r=>dates.includes(r.data_date));
   return rows.reduce((a,r)=>{const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;return a+(metric==='order'?Number(f['有效订单']||0):Number(f[smField(plat)]||0))},0);
 }
