@@ -1853,19 +1853,21 @@ function smDeltaHtml(c,pv,isMoney){ // 绝对值变化 = 本期 - 上期，与�
 }
 // 多指标聚合（全店汇总趋势表用）：返回某组平台在给定日期集上的 营收/订单/曝光/进店/客单价/进店转化率
 function smAggMetrics(plats,dates){
-  let rev=0,order=0,expo=0,enter=0,mtRev=0,sgRev=0;
+  let rev=0,order=0,expo=0,enter=0,buy=0,mtRev=0,sgRev=0;
   for(const p of plats){
-    let pr=0,po=0,pe=0,pi=0;
+    let pr=0,po=0,pe=0,pi=0,pb=0;
     for(const r of smRows(p)){
       if(!dates.includes(r.data_date))continue;
       const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;
       pr+=Number(f[smField(p)]||0);po+=Number(f['有效订单']||0);
       pe+=Number(f['曝光人数']||0);pi+=Number(f[p==='美团'?'入店人数':'进店人数']||0);
+      pb+=Number(f['下单人数']||0);
     }
-    rev+=pr;order+=po;expo+=pe;enter+=pi;
+    rev+=pr;order+=po;expo+=pe;enter+=pi;buy+=pb;
     if(p==='美团')mtRev+=pr;else sgRev+=pr;
   }
-  return {rev,order,expo,enter,mtRev,sgRev,aov:order?rev/order:null,cvr:expo?enter/expo:null};
+  // cvr=进店转化率(进店/曝光)；ocr=下单转化率(下单/进店)，分母用进店人数，与主看板口径一致
+  return {rev,order,expo,enter,buy,mtRev,sgRev,aov:order?rev/order:null,cvr:expo?enter/expo:null,ocr:enter?buy/enter:null};
 }
 // 按天做周/月前移（周=7天，月=30天），返回单日字符串
 function smShiftDay(ds,period){const d=parseD(ds);if(period==='周')d.setDate(d.getDate()-7);else if(period==='月')d.setDate(d.getDate()-30);return dstr(d)}
@@ -1924,6 +1926,7 @@ function renderSummary(){
     {k:'expo',n:'曝光人数', f:0, pp:false, prev:false},
     {k:'enter',n:'进店人数', f:0, pp:false, prev:false},
     {k:'cvr', n:'进店转化率', f:3, pp:true, prev:false},
+    {k:'ocr', n:'下单转化率', f:3, pp:true, prev:false},
     {k:'mtRev',n:'美团营收(¥)', f:1, pp:false, prev:false},
     {k:'sgRev',n:'闪购营收(¥)', f:1, pp:false, prev:false},
   ];
