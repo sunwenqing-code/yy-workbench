@@ -1493,11 +1493,20 @@ function findRawHeader(rows){
   }
   return null;
 }
+// 按表头字段识别这张表实际属于哪个平台（美团有「订单收入」，闪购有精确列名「收入」）
+function detectRawPlat(head){
+  const has=n=>head.some(h=>String(h==null?'':h).trim()===n);
+  const mt=has('订单收入'),sg=has('收入');
+  if(mt&&!sg)return '美团';
+  if(sg&&!mt)return '闪购';
+  return '?';  // 两个都有或都没有：不下结论，不拦截
+}
 function parseRaw(ws,plat){
   const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
   if(rows.length<2)return{recs:[],diag:'行数不足2行'};
   const h=findRawHeader(rows);
   if(!h)return{recs:[],diag:'前20行没找到含「日期」+「门店」的表头；实际首行：'+(rows[0]||[]).slice(0,15).join(' | ')};
+  const platGuess=detectRawPlat(h.head);
   const out=[];
   for(const r of rows.slice(h.hi+1)){
     if(!r||!r[h.di])continue;
@@ -1509,7 +1518,7 @@ function parseRaw(ws,plat){
     const storeId=cleanV(fields['门店id']||fields['门店编号']||fields['门店ID']||fields['店铺ID']||'').trim();
     out.push({platform:plat,data_date:date,store_name:store,store_id:storeId,fields:JSON.stringify(fields)});
   }
-  return{recs:out,diag:'表头在第'+(h.hi+1)+'行，日期列='+h.head[h.di]+'，门店列='+h.head[h.si]+'，解析'+out.length+'行'};
+  return{recs:out,platGuess,diag:'表头在第'+(h.hi+1)+'行，日期列='+h.head[h.di]+'，门店列='+h.head[h.si]+'，解析'+out.length+'行，识别平台='+platGuess};
 }
 // CSV 编码自适应：美团后台导出的是 GBK，闪购/部分是 UTF-8。自动识别避免中文乱码导致表头匹配失败
 function decodeCsv(buf){
@@ -1524,15 +1533,42 @@ async function uploadRaw(file,plat){
     toast('正在解析'+plat+'数据...');
     const isCsv=/\.csv$/i.test(file.name);
     const wb=isCsv?XLSX.read(decodeCsv(await file.arrayBuffer()),{type:'string',cellDates:true}):XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
-    let recs=[],diag=[];
+    let recs=[],diag=[],platGuess='?';
     for(const sn of wb.SheetNames){
       try{
         const p=parseRaw(wb.Sheets[sn],plat);
         diag.push('['+sn+'] '+p.diag);
-        if(p.recs.length){recs=p.recs;break}
+        if(p.recs.length){recs=p.recs;platGuess=p.platGuess||'?';break}
       }catch(e){diag.push('['+sn+'] 解析异常 '+e.message.slice(0,60))}
     }
     if(!recs.length){toast('没解析到数据：'+diag.join('；').slice(0,180));return}
+    // ===== 上传前校验：① 平台传反 ② 空值/零值行 ③ 门店数异常 =====
+    // ① 平台传反：表头字段识别出的平台与所点按钮不一致 → 直接拦截
+    if(platGuess!=='?'&&platGuess!==plat){
+      alert(`上传已拦截：表结构与平台不匹配\n\n你点击的是【${plat}】上传，但这份文件的字段是【${platGuess}】的格式\n（${plat==='美团'?'美团表应有「订单收入」列；闪购表应有精确列名「收入」':''}）。\n\n12/17 就因为两个平台传反导致看板数据全错。\n请把这份文件改从【${platGuess}】入口上传，或换正确的${plat}表。`);
+      return;
+    }
+    // ② 空值/零值行：有效订单>0 但营收=0/空 → 列出门店提示
+    const revKey=plat==='美团'?'订单收入':'收入';
+    const badRows=[];let zeroAll=0;
+    for(const r of recs){
+      let f={};try{f=JSON.parse(r.fields)}catch(e){}
+      const nv=x=>{const n=parseFloat(String(x==null?'':x).replace(/,/g,''));return isNaN(n)?0:n};
+      const rev=nv(f[revKey]),ord=nv(f['有效订单']);
+      if(rev===0){zeroAll++;if(ord>0)badRows.push({s:r.store_name,d:r.data_date,ord})}
+    }
+    if(badRows.length){
+      const sample=badRows.slice(0,6).map(x=>x.s.replace(/芋圆壹号[（(]?|[）)]/g,'')+'('+x.d.slice(5)+' '+x.ord+'单)').join('、');
+      if(!confirm(`⚠️ ${plat}：有 ${badRows.length} 行【有效订单>0 但${revKey}=0】，数据可能不完整：\n${sample}${badRows.length>6?'…':''}\n\n常见于导出了未结算/无数据的门店。继续上传会把这些 0 值写进看板。\n确认仍要继续？`))return;
+    }else if(zeroAll>recs.length*0.5){
+      if(!confirm(`⚠️ ${plat}：本次 ${recs.length} 行里有 ${zeroAll} 行${revKey}为 0/空（超过一半），这份表可能没数据或导错。\n确认仍要继续？`))return;
+    }
+    // ③ 门店数异常：本次门店数明显少于云端历史 → 提示
+    const cloudNames0=[...new Set(rawData.filter(r=>r.platform===plat).map(r=>r.store_name))];
+    const thisStores=new Set(recs.map(r=>r.store_name)).size;
+    if(cloudNames0.length>=10&&thisStores<cloudNames0.length*0.8){
+      if(!confirm(`⚠️ ${plat}：本次只解析到 ${thisStores} 家门店，云端历史有 ${cloudNames0.length} 家。\n可能漏传了部分门店，或表头/日期没解析对。\n确认仍要继续？`))return;
+    }
     const dates=[...new Set(recs.map(r=>r.data_date))].sort();
     // 门店对齐：优先用门店ID（稳定主键，改名也能认出），ID缺失/匹配不到再回退到店名括号归一化
     const normKey=s=>String(s||'').replace(/（/g,'(').replace(/）/g,')').trim();
