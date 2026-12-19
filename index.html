@@ -109,7 +109,7 @@ thead .store-col{background:#f8fafc}
 .sort-arrow{font-size:11px;margin-left:2px}
 th.col-sorted{background:#eef2ff!important}
 .th-sub{font-weight:400;font-size:9px;color:#9ca3af}
-.col-filter{font-size:9px;padding:0;border:1px solid #e5e7eb;border-radius:3px;background:#fff;color:#6b7280;max-width:42px;cursor:pointer}
+.col-filter{font-size:9px;padding:0;border:1px solid #e5e7eb;border-radius:3px;background:#fff;color:#6b7280;max-width:58px;cursor:pointer}
 td br{display:block;content:'';margin:1px 0}
 .muted{color:#9ca3af}
 .mod-table th:first-child,.mod-table td:first-child{text-align:left;position:sticky;left:0;background:#fff;z-index:2;min-width:130px;max-width:160px;overflow:hidden;text-overflow:ellipsis;font-weight:500}
@@ -1873,6 +1873,60 @@ document.addEventListener('click',e=>{['action','todo','summary'].forEach(kind=>
 // 口径：美团收入=fields['订单收入']，闪购收入=fields['收入']；有效订单=两平台 fields['有效订单']
 let smDetailTab='all';  // 每日明细/趋势维度：all=合计 / 美团 / 闪购
 function setSmDetailTab(t){smDetailTab=t;renderSummary()}
+// ===== 汇总页两张明细表的独立筛选/排序（筛选+排序可叠加=双选）=====
+// daily=每日明细表（行=日期），store=商家明细表（行=门店），各自独立状态
+let smDailySort={metric:'',dir:'desc',byMom:false}, smDailyFilter={};
+let smStoreSort={metric:'',dir:'desc',byMom:false}, smStoreFilter={};
+function smTblState(which){return which==='daily'?{s:smDailySort,f:smDailyFilter}:{s:smStoreSort,f:smStoreFilter}}
+function smTblSort(which,metric,byMom){
+  const st=smTblState(which).s;
+  if(st.metric!==metric||!!st.byMom!==!!byMom)st.metric=metric,st.byMom=!!byMom,st.dir='desc';
+  else if(st.dir==='desc')st.dir='asc';
+  else st.metric='',st.dir='desc',st.byMom=false;
+  renderSummary();
+}
+function smTblFilter(which,metric,mode){
+  const {s:st,f:filter}=smTblState(which);
+  if(mode==='sortdown'){st.metric=metric;st.dir='asc';st.byMom=true;renderSummary();return}   // 环比跌最多在前（保留筛选=双选）
+  if(mode==='sortup'){st.metric=metric;st.dir='desc';st.byMom=true;renderSummary();return}    // 环比涨最多在前
+  if(!mode||mode==='all')delete filter[metric]; else filter[metric]=mode;
+  renderSummary();
+}
+// 生成指标列表头（可点击排序 + 下拉筛选/环比排序，两者叠加）
+function smTh(which,g,colspan){
+  const {s:st,f:filter}=smTblState(which);
+  const isSorted=st.metric===g.n;
+  const arrow=isSorted?(st.dir==='desc'?'<span class="sort-arrow">↓</span>':'<span class="sort-arrow">↑</span>'):'<span class="sort-arrow" style="color:#cbd5e1">↕</span>';
+  const cur=filter[g.n]||(st.metric===g.n&&st.byMom?(st.dir==='asc'?'sortdown':'sortup'):'all');
+  const opt=(v,label,sel)=>`<option value="${v}" ${cur===sel?'selected':''}>${label}</option>`;
+  const per=($('smPeriod')?$('smPeriod').value:'周')==='月'?'月':'周';  // 环比依据跟随对比周期
+  return `<th colspan="${colspan}" style="min-width:${colspan>1?190:150}px"><div class="th-inner"><span class="th-name ${isSorted?'sort-active':''}" onclick="smTblSort('${which}','${esc(g.n)}')" title="点击：本期值降序 → 升序 → 取消">${esc(g.n)}${arrow}</span><select class="col-filter" title="筛选/按环比排序（可与排序叠加）" onchange="smTblFilter('${which}','${esc(g.n)}',this.value)">${opt('all','全部','all')}<option disabled>── 筛选 ──</option>${opt('bad',per+'环比降','bad')}${opt('good',per+'环比升','good')}${opt('zero','值为0','zero')}<option disabled>── 按环比排序 ──</option>${opt('sortdown','↓ 跌最多在前','sortdown')}${opt('sortup','↑ 涨最多在前','sortup')}</select></div></th>`;
+}
+// 按筛选+排序处理行数组。getter(row,g)=>{v:本期值, mom:{周,月}环比}
+function smTblApply(which,rows,gdefs,getter){
+  const {s:st,f:filter}=smTblState(which);
+  let out=rows.filter(row=>{
+    for(const [metric,mode] of Object.entries(filter)){
+      const g=gdefs.find(x=>x.n===metric);if(!g)continue;
+      const o=getter(row,g);const v=o.v;if(v==null)continue;
+      const m=o.mom;
+      if(mode==='bad'){if(m==null||m>=0)return false}
+      else if(mode==='good'){if(m==null||m<=0)return false}
+      else if(mode==='zero'){if(v!==0)return false}
+    }
+    return true;
+  });
+  if(st.metric){
+    const g=gdefs.find(x=>x.n===st.metric);
+    if(g)out=[...out].sort((a,b)=>{
+      const oa=getter(a,g),ob=getter(b,g);
+      const va=st.byMom?oa.mom:oa.v, vb=st.byMom?ob.mom:ob.v;
+      const x=(va==null?-1e9:va),y=(vb==null?-1e9:vb);
+      return st.dir==='desc'?y-x:x-y;
+    });
+  }
+  return out;
+}
 const SM_PLATS=[{key:'美团',label:'美团',color:'#f59e0b'},{key:'闪购',label:'淘宝闪购',color:'#3b82f6'}];
 function smField(plat){return plat==='美团'?'订单收入':'收入'}
 function smDates(){
@@ -1990,13 +2044,18 @@ function renderSummary(){
   const wTot=smAggMetrics(plats,dates.map(d=>smShiftDay(d,'周')));
   const mTot=smAggMetrics(plats,dates.map(d=>smShiftDay(d,'月')));
   const prevAvg={rev:smPrevMonthAvg(plats,'rev'),order:smPrevMonthAvg(plats,'order')};
-  // 表头（两行）
+  // 表头（两行）—— 指标列用 smTh 支持点击排序 + 下拉筛选/环比排序
   let thead='<tr><th rowspan="2" style="min-width:80px">日期</th>';
-  MG.forEach(g=>{thead+=`<th colspan="${g.prev?4:3}" style="min-width:${g.prev?200:150}px">${g.n}</th>`});
+  MG.forEach(g=>{thead+=smTh('daily',g,g.prev?4:3)});
   thead+='</tr><tr>';
   MG.forEach(g=>{thead+='<th>本期</th><th>周环比</th><th>月环比</th>'+(g.prev?'<th title="本期日均 vs 上月日均">上月日均</th>':'')});
   thead+='</tr>';
-  html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">每日明细 + 趋势</span><span style="font-size:11px;color:var(--muted);font-weight:400">周环比=对比7天前同一天，月环比=对比30天前同一天；上月日均=本期日均对比上月日均</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
+  // 逐日行：先按筛选+排序处理（合计行不动）；环比依据跟随 smPeriod（日→回退周）
+  const momKey=period==='月'?'m':'w';
+  const dailyShown=smTblApply('daily',daily,MG,(r,g)=>{
+    const v=r.c[g.k];return {v,mom:mcmp(g,v,r[momKey][g.k])};
+  });
+  html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">每日明细 + 趋势</span><span style="font-size:11px;color:var(--muted);font-weight:400">周环比=对比7天前同一天，月环比=对比30天前同一天；上月日均=本期日均对比上月日均。列头点击排序、下拉筛选/环比排序可叠加</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
   html+=`<div style="overflow:auto;max-height:360px"><table class="mod-table" style="width:100%;white-space:nowrap"><thead>${thead}</thead><tbody>`;
   // 合计行（置顶）
   html+='<tr style="background:#eef2ff;font-weight:600">';
@@ -2007,8 +2066,8 @@ function renderSummary(){
     if(g.prev){const pa=prevAvg[g.k];const curAvg=v/dates.length;html+=`<td>${(pa&&mcell(g,curAvg,pa))||'<span class="muted">-</span>'}</td>`}
   });
   html+='</tr>';
-  // 逐日行
-  daily.forEach(r=>{
+  // 逐日行（已按筛选+排序处理）
+  dailyShown.forEach(r=>{
     html+=`<tr><td>${r.ds.slice(5)}</td>`;
     MG.forEach(g=>{
       const v=r.c[g.k];
@@ -2074,11 +2133,17 @@ function renderSummary(){
     // 统一取值：dayrev=该店营收÷本期天数；rep=存量型；其余直取
     const pick=(g,obj,repObj)=>g.k==='dayrev'?obj.rev/nDays:(g.k==='rep'?repObj:obj[g.k]);
     let sThead='<tr><th rowspan="2" style="min-width:150px">门店</th>';
-    SG.forEach(g=>{sThead+=`<th colspan="3" style="min-width:150px">${g.n}</th>`});
+    SG.forEach(g=>{sThead+=smTh('store',g,3)});
     sThead+='</tr><tr>';
     SG.forEach(g=>{sThead+='<th>本期</th><th>周环比</th><th>月环比</th>'});
     sThead+='</tr>';
-    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">商家明细（按门店）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 合计视图下同一店名两平台合并 · 按本期营收降序 · 率型环比用pp · 复购率取区间最后一天值（存量型）</span><span style="font-size:11px;color:var(--muted)">共 ${rowsStore.length} 家</span></div>`;
+    // 逐店行：先按筛选+排序处理（合计行不动）；getter 用 pick 处理 dayrev/rep 特殊口径，环比依据跟随 smPeriod
+    const storeMomKey=period==='月'?'m':'w';
+    const rowsStoreShown=smTblApply('store',rowsStore,SG,(r,g)=>{
+      const v=pick(g,r.c,r.c.rep),pv=pick(g,r[storeMomKey],r[storeMomKey].rep);
+      return {v,mom:mcmp(g,v,pv)};
+    });
+    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">商家明细（按门店）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 合计视图下同一店名两平台合并 · 率型环比用pp · 复购率取区间最后一天值（存量型）。列头点击排序、下拉筛选/环比排序可叠加</span><span style="font-size:11px;color:var(--muted)">共 ${rowsStoreShown.length} 家</span></div>`;
     // 店均日收入汇总条：分母固定24家负责门店，分美团/闪购/合计
     {
       const DENOM=24;
@@ -2096,7 +2161,7 @@ function renderSummary(){
       html+=`<td>${mf(g,v)}</td><td>${mcell(g,v,pv)}</td><td>${mcell(g,v,mv)}</td>`;
     });
     html+='</tr>';
-    rowsStore.forEach(r=>{
+    rowsStoreShown.forEach(r=>{
       html+=`<tr><td title="${r.st}">${r.st}</td>`;
       SG.forEach(g=>{
         const v=pick(g,r.c,r.c.rep),pv=pick(g,r.w,r.w.rep),mv=pick(g,r.m,r.m.rep);
