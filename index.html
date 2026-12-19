@@ -1564,11 +1564,16 @@ async function uploadRaw(file,plat){
     }else if(zeroAll>recs.length*0.5){
       if(!confirm(`⚠️ ${plat}：本次 ${recs.length} 行里有 ${zeroAll} 行${revKey}为 0/空（超过一半），这份表可能没数据或导错。\n确认仍要继续？`))return;
     }
-    // ③ 门店数异常：本次门店数明显少于云端历史 → 提示
+    // ③ 门店数异常：按【每个日期】核对门店数（不能只看整份文件去重数——那样某天漏店会被其他天的完整数据掩盖）
+    // 基准=云端历史中该平台单日门店数的众数/最大值，避免用整份文件总数误判
     const cloudNames0=[...new Set(rawData.filter(r=>r.platform===plat).map(r=>r.store_name))];
-    const thisStores=new Set(recs.map(r=>r.store_name)).size;
-    if(cloudNames0.length>=10&&thisStores<cloudNames0.length*0.8){
-      if(!confirm(`⚠️ ${plat}：本次只解析到 ${thisStores} 家门店，云端历史有 ${cloudNames0.length} 家。\n可能漏传了部分门店，或表头/日期没解析对。\n确认仍要继续？`))return;
+    const cloudByDate={};rawData.filter(r=>r.platform===plat).forEach(r=>{(cloudByDate[r.data_date]=cloudByDate[r.data_date]||new Set()).add(r.store_name)});
+    const cloudDaySizes=Object.values(cloudByDate).map(s=>s.size).sort((a,b)=>b-a);
+    const baseDay=cloudDaySizes[0]||0;  // 历史单日最大门店数作基准
+    const fileByDate={};recs.forEach(r=>{(fileByDate[r.data_date]=fileByDate[r.data_date]||new Set()).add(r.store_name)});
+    const lowDays=Object.entries(fileByDate).filter(([d,s])=>baseDay>=8&&s.size<baseDay*0.8).map(([d,s])=>`${d.slice(5)} ${s.size}家`);
+    if(lowDays.length){
+      if(!confirm(`⚠️ ${plat}：以下日期门店数明显偏少（历史每天约 ${baseDay} 家）：\n${lowDays.join('、')}\n\n很可能这份表在导出时没选全门店，继续会导致这些日期的看板数据偏低。\n建议：回平台重新导出、确认门店选全后再传。\n\n仍要继续？`))return;
     }
     const dates=[...new Set(recs.map(r=>r.data_date))].sort();
     // 门店对齐：优先用门店ID（稳定主键，改名也能认出），ID缺失/匹配不到再回退到店名括号归一化
@@ -1608,6 +1613,22 @@ async function uploadRaw(file,plat){
       if((ok+fail)%50===0)toast(`正在写入 ${plat}：${ok+fail}/${tot} 行…`);
     }
     await loadAll();
+    // ===== 上传后落库自检：逐日期核对云端实际行数 vs 本批应写行数，缺行立即报警 =====
+    // 用归一化店名比对，避免全角/半角括号差异误报；只统计本文件涉及的日期
+    {
+      const normK=s=>String(s||'').replace(/（/g,'(').replace(/）/g,')').trim();
+      const short=[];
+      for(const d of dates){
+        const want=new Set([...fileByDate[d]].map(normK));
+        const got=new Set(rawData.filter(r=>r.platform===plat&&r.data_date===d).map(r=>normK(r.store_name)));
+        const miss=[...want].filter(n=>!got.has(n));
+        if(miss.length)short.push({d,want:want.size,miss:miss.length,names:miss.slice(0,5)});
+      }
+      if(short.length){
+        const detail=short.map(x=>`${x.d.slice(5)} 缺${x.miss}/${x.want}家（${x.names.join('、')}${x.miss>5?'…':''}）`).join('\n');
+        alert(`⚠️ ${plat} 上传自检未通过：以下日期门店数不足，看板数据会偏低！\n\n${detail}\n\n原因通常是源文件门店没选全。请回平台重新导出完整门店表再传一次。\n（本次已写入 ok=${ok} 行，失败=${fail} 行）`);
+      }
+    }
     // 上传后强制把日期区间跳到刚传的最新日，避免停在旧日期看不到新数据
     const upLatest=dates[dates.length-1];
     if($('fBoardStart'))$('fBoardStart').value=upLatest;
