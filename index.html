@@ -2143,7 +2143,7 @@ function renderSummary(){
       const v=pick(g,r.c,r.c.rep),pv=pick(g,r[storeMomKey],r[storeMomKey].rep);
       return {v,mom:mcmp(g,v,pv)};
     });
-    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">商家明细（按门店）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 合计视图下同一店名两平台合并 · 率型环比用pp · 复购率取区间最后一天值（存量型）。列头点击排序、下拉筛选/环比排序可叠加</span><span style="font-size:11px;color:var(--muted)">共 ${rowsStoreShown.length} 家</span></div>`;
+    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">商家明细（按门店）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 合计视图下同一店名两平台合并 · 率型环比用pp · 复购率取区间最后一天值（存量型）。列头点击排序、下拉筛选/环比排序可叠加</span><span style="font-size:11px;color:var(--muted)">共 ${rowsStoreShown.length} 家</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
     // 店均日收入汇总条：分母固定24家负责门店，分美团/闪购/合计
     {
       const DENOM=24;
