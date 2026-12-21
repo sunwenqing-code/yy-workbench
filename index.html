@@ -1894,9 +1894,25 @@ document.addEventListener('click',e=>{['action','todo','summary'].forEach(kind=>
 // 口径：美团收入=fields['订单收入']，闪购收入=fields['收入']；有效订单=两平台 fields['有效订单']
 let smDetailTab='all';  // 每日明细/趋势维度：all=合计 / 美团 / 闪购
 function setSmDetailTab(t){smDetailTab=t;renderSummary()}
-// 门店订单增长趋势：逐日序列数据 + 当前选中门店（__ALL__=全部门店合计）
-let smOrderTrendData={}, smOrderTrendStore='__ALL__';
-function setSmOrderTrend(v){smOrderTrendStore=v;drawSmOrderTrend()}
+// 门店增长趋势：逐日序列数据 + 当前选中门店 + 当前指标（orders/rev）
+let smOrderTrendData={}, smOrderTrendStore='__ALL__', smOrderTrendMetric='orders', smOrderStoreList=[];
+function setSmOrderTrendMetric(m){smOrderTrendMetric=m;drawSmOrderTrend()}
+function smOrderBlur(){setTimeout(closeSmOrderDropdown,150)}
+function closeSmOrderDropdown(){const d=$('smOrderDropdown');if(d)d.style.display='none'}
+function openSmOrderDropdown(){const d=$('smOrderDropdown');if(!d)return;renderSmOrderDropdown($('smOrderSearch').value);d.style.display='block'}
+function filterSmOrderStores(){const d=$('smOrderDropdown');if(!d)return;renderSmOrderDropdown($('smOrderSearch').value);d.style.display='block'}
+function renderSmOrderDropdown(q){
+  const d=$('smOrderDropdown');if(!d)return;
+  const kw=(q||'').trim().toLowerCase();
+  const list=(smOrderStoreList||[]).filter(st=>st==='__ALL__'?'全部门店合计'.includes(kw):st.toLowerCase().includes(kw));
+  d.innerHTML=list.length?list.map(st=>`<div data-st="${String(st).replace(/"/g,'&quot;')}" onclick="pickSmOrderStore(this.getAttribute('data-st'))" style="padding:7px 10px;cursor:pointer;font-size:12px;white-space:nowrap" onmouseover="this.style.background='rgba(127,127,127,.13)'" onmouseout="this.style.background=''">${st==='__ALL__'?'全部门店合计':st}</div>`).join(''):'<div style="padding:8px 10px;color:var(--muted);font-size:12px">无匹配门店</div>';
+}
+function pickSmOrderStore(st){
+  smOrderTrendStore=st;
+  const inp=$('smOrderSearch');if(inp)inp.value=st==='__ALL__'?'全部门店合计':st;
+  closeSmOrderDropdown();
+  drawSmOrderTrend();
+}
 // ===== 汇总页两张明细表的独立筛选/排序（筛选+排序可叠加=双选）=====
 // daily=每日明细表（行=日期），store=商家明细表（行=门店），各自独立状态
 let smDailySort={metric:'',dir:'desc',byMom:false}, smDailyFilter={};
@@ -2194,39 +2210,37 @@ function renderSummary(){
       html+='</tr>';
     });
     html+='</tbody></table></div></div>';
-    // ===== 门店订单增长趋势（逐日，可筛选门店）=====
-    // 逐日逐店订单：本期内每天、每家归一化门店的 有效订单 求和（合计视图把两平台相加）
-    const dayStoreOrders=dates.map(d=>{
+    // ===== 门店增长趋势（逐日，可搜索门店 + 订单/营收切换）=====
+    // 逐日逐店：本期内每天、每家归一化门店的 有效订单 + 营收（美团=订单收入、闪购=收入；合计视图两平台相加）
+    const revFieldOf=p=>p==='美团'?'订单收入':'收入';
+    const aggDay=ds=>{
       const m={};
       plats.forEach(p=>{
-        smRows(p).filter(r=>r.data_date===d).forEach(r=>{
+        const rf=revFieldOf(p);
+        smRows(p).filter(r=>r.data_date===ds).forEach(r=>{
           const st=normStore(r.store_name);
           const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;
-          m[st]=(m[st]||0)+Number(f['有效订单']||0);
+          if(!m[st])m[st]={orders:0,rev:0};
+          m[st].orders+=Number(f['有效订单']||0);
+          m[st].rev+=Number(f[rf]||0);
         });
       });
-      return{ds:d,m};
-    });
-    // 上期（周/月）逐日逐店订单，用于对比线
-    const prevDayStoreOrders=dates.map(d=>{
-      const pd=smShiftDay(d,period==='月'?'月':'周'),m={};
-      plats.forEach(p=>{
-        smRows(p).filter(r=>r.data_date===pd).forEach(r=>{
-          const st=normStore(r.store_name);
-          const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;
-          m[st]=(m[st]||0)+Number(f['有效订单']||0);
-        });
-      });
-      return{ds:d,m};
-    });
+      return m;
+    };
+    const dayStoreOrders=dates.map(d=>({ds:d,m:aggDay(d)}));
+    const prevDayStoreOrders=dates.map(d=>({ds:d,m:aggDay(smShiftDay(d,period==='月'?'月':'周'))}));
+    const sum=(mm,k)=>Object.values(mm).reduce((a,b)=>a+(b[k]||0),0);
     // 组装：__ALL__ = 每天全部门店合计；其余每店一条序列
-    const td={['__ALL__']:dayStoreOrders.map((x,i)=>({ds:x.ds,orders:Object.values(x.m).reduce((a,b)=>a+b,0),prevOrders:Object.values(prevDayStoreOrders[i].m).reduce((a,b)=>a+b,0)}))};
+    const td={['__ALL__']:dayStoreOrders.map((x,i)=>({ds:x.ds,orders:sum(x.m,'orders'),prevOrders:sum(prevDayStoreOrders[i].m,'orders'),rev:sum(x.m,'rev'),prevRev:sum(prevDayStoreOrders[i].m,'rev')}))};
     storeNames.forEach(st=>{
-      td[st]=dayStoreOrders.map((x,i)=>({ds:x.ds,orders:x.m[st]||0,prevOrders:prevDayStoreOrders[i].m[st]||0}));
+      td[st]=dayStoreOrders.map((x,i)=>({ds:x.ds,orders:x.m[st]?x.m[st].orders:0,prevOrders:prevDayStoreOrders[i].m[st]?prevDayStoreOrders[i].m[st].orders:0,rev:x.m[st]?x.m[st].rev:0,prevRev:prevDayStoreOrders[i].m[st]?prevDayStoreOrders[i].m[st].rev:0}));
     });
     smOrderTrendData=td;
-    const opts=storeNames.map(st=>`<option value="${st.replace(/"/g,'&quot;')}" ${smOrderTrendStore===st?'selected':''}>${st}</option>`).join('');
-    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">门店订单增长趋势（逐日）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 选择门店查看逐日订单变化 · 橙=本期、蓝虚线=上期（${period==='月'?'30':'7'}天前）</span><select id="smOrderSel" onchange="setSmOrderTrend(this.value)" style="margin-left:auto;padding:5px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--card)"><option value="__ALL__" ${smOrderTrendStore==='__ALL__'?'selected':''}>全部门店合计</option>${opts}</select></div><div id="smOrderTrend" style="height:300px"></div></div>`;
+    smOrderStoreList=['__ALL__'].concat(storeNames);
+    if(!smOrderStoreList.includes(smOrderTrendStore))smOrderTrendStore='__ALL__';
+    const curLabel=smOrderTrendStore==='__ALL__'?'全部门店合计':smOrderTrendStore;
+    const isRevNow=smOrderTrendMetric==='rev';
+    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">门店增长趋势（逐日）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 可搜索门店 · 橙=本期、蓝虚线=上期（${period==='月'?'30':'7'}天前）</span><span style="margin-left:auto;display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden"><button onclick="setSmOrderTrendMetric('orders')" style="padding:5px 12px;font-size:12px;border:0;cursor:pointer;background:${isRevNow?'transparent':'#7c3aed'};color:${isRevNow?'var(--muted)':'#fff'}">订单</button><button onclick="setSmOrderTrendMetric('rev')" style="padding:5px 12px;font-size:12px;border:0;cursor:pointer;background:${isRevNow?'#7c3aed':'transparent'};color:${isRevNow?'#fff':'var(--muted)'}">营收</button></span><span style="position:relative;display:inline-block"><input id="smOrderSearch" value="${curLabel.replace(/"/g,'&quot;')}" oninput="filterSmOrderStores()" onfocus="openSmOrderDropdown()" onblur="smOrderBlur()" placeholder="搜索门店…" style="padding:5px 10px;width:190px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--card);color:inherit"><div id="smOrderDropdown" style="display:none;position:absolute;right:0;top:100%;z-index:20;margin-top:4px;max-height:300px;overflow:auto;min-width:220px;background:var(--card);border:1px solid var(--border);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.15)"></div></span></div><div id="smOrderTrend" style="height:300px"></div></div>`;
   }
   box.innerHTML=html;
   drawSmTrend(chartRows,tabLabel);
@@ -2297,27 +2311,30 @@ function drawSmTrend(rows,label){
   hit.addEventListener('mousemove',onMove);
   hit.addEventListener('mouseleave',()=>{hover.style.display='none';tip.style.display='none'});
 }
-// 门店订单增长趋势：单店/全部门店 逐日订单折线（本期橙 + 上期蓝虚线），悬浮看环比
+// 门店增长趋势：单店/全部门店 逐日折线（订单/营收切换，本期橙 + 上期蓝虚线），悬浮看环比
 function drawSmOrderTrend(){
   const el=$('smOrderTrend');if(!el)return;
-  const sel=$('smOrderSel'),key=sel?sel.value:(smOrderTrendStore||'__ALL__');
+  const key=smOrderTrendStore||'__ALL__';
   const rows=smOrderTrendData[key];
   if(!rows||!rows.length){el.innerHTML='<div class="empty" style="padding:24px">该门店本期无数据</div>';return}
+  const isRev=smOrderTrendMetric==='rev';
+  const kc=isRev?'rev':'orders',kp=isRev?'prevRev':'prevOrders';
+  const unit=isRev?'¥':'',label=isRev?'营收':'订单';
   const title=key==='__ALL__'?'全部门店合计':key;
   const w=Math.max(el.clientWidth||420,360),h=280,pad=42;
-  const maxO=Math.max(...rows.map(r=>Math.max(r.orders,r.prevOrders)),1);
+  const maxO=Math.max(...rows.map(r=>Math.max(r[kc],r[kp])),1);
   const n=rows.length,x=i=>pad+(w-2*pad)*(n===1?0.5:i/(n-1)),y=v=>h-32-(h-64)*(v/maxO);
-  const pathO=rows.map((r,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(r.orders).toFixed(1)).join(' ');
-  const pathP=rows.map((r,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(r.prevOrders).toFixed(1)).join(' ');
+  const pathO=rows.map((r,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(r[kc]).toFixed(1)).join(' ');
+  const pathP=rows.map((r,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(r[kp]).toFixed(1)).join(' ');
   let dots='',dotsP='';
   rows.forEach((r,i)=>{
     if(n<=14||i%Math.ceil(n/14)===0){
-      dots+=`<circle cx="${x(i).toFixed(1)}" cy="${y(r.orders).toFixed(1)}" r="2.8" fill="#f59e0b" stroke="#fff" stroke-width="1"/>`;
-      dotsP+=`<circle cx="${x(i).toFixed(1)}" cy="${y(r.prevOrders).toFixed(1)}" r="2.4" fill="#3b82f6" stroke="#fff" stroke-width="1"/>`;
+      dots+=`<circle cx="${x(i).toFixed(1)}" cy="${y(r[kc]).toFixed(1)}" r="2.8" fill="#f59e0b" stroke="#fff" stroke-width="1"/>`;
+      dotsP+=`<circle cx="${x(i).toFixed(1)}" cy="${y(r[kp]).toFixed(1)}" r="2.4" fill="#3b82f6" stroke="#fff" stroke-width="1"/>`;
     }
   });
   // 横向网格线（4档）
-  let grid='';for(let k=0;k<=4;k++){const gv=maxO*k/4,gy=y(gv);grid+=`<line x1="${pad}" y1="${gy.toFixed(1)}" x2="${w-pad}" y2="${gy.toFixed(1)}" stroke="#eef0f3"/><text x="${pad-6}" y="${(gy+3).toFixed(1)}" text-anchor="end" fill="#9ca3af">${Math.round(gv).toLocaleString()}</text>`}
+  let grid='';for(let k=0;k<=4;k++){const gv=maxO*k/4,gy=y(gv);grid+=`<line x1="${pad}" y1="${gy.toFixed(1)}" x2="${w-pad}" y2="${gy.toFixed(1)}" stroke="#eef0f3"/><text x="${pad-6}" y="${(gy+3).toFixed(1)}" text-anchor="end" fill="#9ca3af">${unit+Math.round(gv).toLocaleString()}</text>`}
   el.innerHTML=`<div style="position:relative">
     <svg id="smOrderSvg" width="100%" height="${h}" viewBox="0 0 ${w} ${h}" style="font-size:10px;color:#9ca3af;cursor:crosshair">
       ${grid}
@@ -2325,8 +2342,8 @@ function drawSmOrderTrend(){
       <path d="${pathO}" fill="none" stroke="#f59e0b" stroke-width="2.4"/>
       ${dotsP}${dots}
       <g id="ordHover" style="display:none"><line id="ordHoverLine" y1="20" y2="${h-32}" stroke="#9ca3af" stroke-width="1" stroke-dasharray="3 3"/><circle id="ordHoverO" r="4.5" fill="#f59e0b" stroke="#fff" stroke-width="1.5"/><circle id="ordHoverP" r="4.5" fill="#3b82f6" stroke="#fff" stroke-width="1.5"/></g>
-      <text x="${pad}" y="13" fill="#f59e0b" font-weight="600">━ 本期订单</text>
-      <text x="${pad+90}" y="13" fill="#3b82f6" font-weight="600">┄ 上期订单</text>
+      <text x="${pad}" y="13" fill="#f59e0b" font-weight="600">━ 本期${label}</text>
+      <text x="${pad+90}" y="13" fill="#3b82f6" font-weight="600">┄ 上期${label}</text>
       <text x="${w-pad}" y="13" text-anchor="end" fill="#6b7280" font-weight="600">${title}</text>
       <text x="${pad}" y="${h-10}">${rows[0].ds.slice(5)}</text>
       <text x="${w-pad-34}" y="${h-10}">${rows[rows.length-1].ds.slice(5)}</text>
@@ -2335,26 +2352,26 @@ function drawSmOrderTrend(){
     <div id="ordTip" style="display:none;position:absolute;z-index:5;pointer-events:none;background:#1f2937;color:#fff;border-radius:7px;padding:8px 10px;font-size:11px;line-height:1.6;box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:nowrap"></div>
   </div>`;
   const svg=$('smOrderSvg'),hit=$('ordHit'),hover=$('ordHover'),hl=$('ordHoverLine'),ho=$('ordHoverO'),hp=$('ordHoverP'),tip=$('ordTip');
-  const fmt=v=>Number(v||0).toLocaleString('zh-CN',{maximumFractionDigits:0});
+  const fmt=v=>unit+Number(v||0).toLocaleString('zh-CN',{maximumFractionDigits:isRev?0:0});
   // 涨红跌绿（国内习惯）
   const showTip=i=>{
     const r=rows[i];if(!r)return;
     hover.style.display='';
     hl.setAttribute('x1',x(i));hl.setAttribute('x2',x(i));
-    ho.setAttribute('cx',x(i));ho.setAttribute('cy',y(r.orders));
-    hp.setAttribute('cx',x(i));hp.setAttribute('cy',y(r.prevOrders));
-    const p=smPct(r.orders,r.prevOrders);
+    ho.setAttribute('cx',x(i));ho.setAttribute('cy',y(r[kc]));
+    hp.setAttribute('cx',x(i));hp.setAttribute('cy',y(r[kp]));
+    const p=smPct(r[kc],r[kp]);
     const col=p==null?'#9ca3af':(p>0?'#f87171':(p<0?'#4ade80':'#9ca3af'));
     const ptxt=p==null?'-':(p>0?'+':'')+(p*100).toFixed(1)+'%';
     tip.innerHTML=`<div style="font-weight:600;border-bottom:1px solid #4b5563;padding-bottom:4px;margin-bottom:4px">${r.ds}</div>
-      <div><span style="color:#fbbf24">●</span> 本期订单 <b>${fmt(r.orders)}</b></div>
-      <div><span style="color:#60a5fa">●</span> 上期订单 <b>${fmt(r.prevOrders)}</b></div>
-      <div>环比 <b style="color:${col}">${ptxt}</b> <span style="color:#9ca3af">(较上期${fmt(r.prevOrders)}单)</span></div>`;
+      <div><span style="color:#fbbf24">●</span> 本期${label} <b>${fmt(r[kc])}</b></div>
+      <div><span style="color:#60a5fa">●</span> 上期${label} <b>${fmt(r[kp])}</b></div>
+      <div>环比 <b style="color:${col}">${ptxt}</b> <span style="color:#9ca3af">(较上期 ${fmt(r[kp])})</span></div>`;
     tip.style.display='block';
     const svgRect=svg.getBoundingClientRect();
     const px=svgRect.width*(x(i)/w);
     let left=px+14;if(left+tip.offsetWidth>svgRect.width)left=px-tip.offsetWidth-14;if(left<0)left=0;
-    tip.style.left=left+'px';tip.style.top=(svgRect.height*(y(r.orders)/h)-10)+'px';
+    tip.style.left=left+'px';tip.style.top=(svgRect.height*(y(r[kc])/h)-10)+'px';
   };
   const onMove=e=>{
     const rect=svg.getBoundingClientRect();
