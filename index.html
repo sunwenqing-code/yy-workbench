@@ -1193,19 +1193,27 @@ const ALIAS={'入店人数':'进店人数','入店新客':'新客进店人数','
   '下单老客':'老客下单人数','下单人数':'下单人数'};
 // 行字段解析缓存：rawData 加载时一次性解析，渲染期复用对象，避免反复 JSON.parse 大 JSON 字符串
 function rowFields(r){
-  if(r._f)return r._f;
+  if(r._f&&r._num)return r._f;
   let f=r.fields;
   if(typeof f==='string'){try{f=JSON.parse(f)}catch(e){f={}}}
   if(!f||typeof f!=='object')f={};
-  return (r._f=f);
+  r._f=f;
+  // 一次性把字段预解析成数字字典：渲染期 fval 免重复字符串转换与 parseFloat
+  const n={};
+  for(const k of Object.keys(f)){
+    const v=f[k];
+    if(v==null||v===''){n[k]=0;continue}
+    const x=parseFloat(String(v).replace(/,/g,''));
+    n[k]=isNaN(x)?0:x;
+  }
+  r._num=n;
+  return f;
 }
 function fval(row,field){
-  const f=rowFields(row);
+  const f=row._num||(rowFields(row),row._num);
   let k=field;
   if(curPlat==='闪购'&&ALIAS[field]&&f[ALIAS[field]]!=null)k=ALIAS[field];
-  const v=f[k]; if(v==null||v==='')return 0;
-  const n=parseFloat(String(v).replace(/,/g,''));
-  return isNaN(n)?0:n;
+  return f[k]||0;
 }
 function cleanV(v){if(v==null)return '';if(v instanceof Date)return v.toLocaleDateString('sv-SE');const s=String(v);if(['#VALUE!','#REF!','#DIV/0!','#NAME?','#N/A'].includes(s))return '';return s}
 function numV(v){const n=parseFloat(String(v==null?'':v).replace(/,/g,''));return isNaN(n)?0:n}
@@ -1401,33 +1409,58 @@ function normRate(v){
   if(v==null)return null;
   return Math.abs(v)<=1.5?v:v/100;
 }
+// 行集合 / 日期筛选 / 指标结果三级缓存：切平台与筛选时不再重复过滤行、重复算同一单元格
+const _dateKeyWM=new WeakMap();
+function datesKey(ds){
+  let k=_dateKeyWM.get(ds);
+  if(k===undefined){k=ds.join('|');_dateKeyWM.set(ds,k)}
+  return k;
+}
+const _selWM=new WeakMap();   // rows -> Map(dateKey, 该区间内的行)
+function selRows(rows,dates){
+  let m=_selWM.get(rows);
+  if(!m){m=new Map();_selWM.set(rows,m)}
+  const dk=datesKey(dates);
+  let s=m.get(dk);
+  if(!s){const set=new Set(dates);s=rows.filter(r=>set.has(r.data_date));m.set(dk,s)}
+  return s;
+}
+const _calcWM=new WeakMap();  // rows -> Map(def, Map(dateKey, 值))
 function calcV(rows,def,dates){
-  const sel=rows.filter(r=>dates.includes(r.data_date));
-  if(def.k==='sum')return sel.reduce((a,r)=>a+fval(r,def.f),0);
-  if(def.k==='combo')return sel.reduce((a,r)=>a+def.c.reduce((s,f)=>s+fval(r,f),0),0);
-  if(def.k==='ratio'){
+  let dm=_calcWM.get(rows);
+  if(!dm){dm=new Map();_calcWM.set(rows,dm)}
+  let bm=dm.get(def);
+  if(!bm){bm=new Map();dm.set(def,bm)}
+  const dk=datesKey(dates);
+  if(bm.has(dk))return bm.get(dk);
+  const sel=selRows(rows,dates);
+  let v=0;
+  if(def.k==='sum')v=sel.reduce((a,r)=>a+fval(r,def.f),0);
+  else if(def.k==='combo')v=sel.reduce((a,r)=>a+def.c.reduce((s,f)=>s+fval(r,f),0),0);
+  else if(def.k==='ratio'){
     const num=sel.reduce((a,r)=>a+fval(r,def.a),0),den=sel.reduce((a,r)=>a+fval(r,def.b),0);
-    return den?num/den:null;
+    v=den?num/den:null;
   }
-  if(def.k==='combo_ratio'){
+  else if(def.k==='combo_ratio'){
     const num=sel.reduce((a,r)=>a+def.c.reduce((s,f)=>s+fval(r,f),0),0),den=sel.reduce((a,r)=>a+fval(r,def.b),0);
-    return den?num/den:null;
+    v=den?num/den:null;
   }
-  if(def.k==='diff'){
+  else if(def.k==='diff'){
     const vx=calcV(rows,def.x,dates),vy=calcV(rows,def.y,dates);
-    return (vx==null||vy==null)?null:(vx-vy);
+    v=(vx==null||vy==null)?null:(vx-vy);
   }
-  if(def.k==='last'){
+  else if(def.k==='last'){
     // 存量/评分型：取区间内最后一天，跨店取【平均】（不是求和！店铺分90不该变成2186）
     const ds=[...new Set(sel.map(r=>r.data_date))].sort().reverse();
+    v=null;
     for(const d of ds){
       const day=sel.filter(r=>r.data_date===d);
-      const vals=day.map(r=>fval(r,def.f)).filter(v=>v!==0);
-      if(vals.length)return vals.reduce((a,b)=>a+b,0)/vals.length;
+      const vals=day.map(r=>fval(r,def.f)).filter(x=>x!==0);
+      if(vals.length){v=vals.reduce((a,b)=>a+b,0)/vals.length;break}
     }
-    return null;
   }
-  return 0;
+  bm.set(dk,v);
+  return v;
 }
 function fmtMetric(def,v){
   if(v==null||v==='')return '-';
@@ -2633,12 +2666,19 @@ let boardExportCache=null;  // 渲染时同步缓存的导出数据（当前筛�
 //  - ratio/combo_ratio（率）：分子总和 ÷ 分母总和（不是各店率的平均！）
 //  - last（存量/评分，如店铺分/复购率/动销率）：取区间最后一天、跨店平均
 // 直接用 calcV 把「所有可见门店的全部行」整体算一遍，它内部已按 kind 实现上述口径
+const _flatWM=new WeakMap();  // visibleStores -> WeakMap(byStore -> 合并行)，保持行数组引用稳定以命中 calcV 缓存
+function flatRows(visibleStores,byStore){
+  let m=_flatWM.get(visibleStores);
+  if(!m){m=new WeakMap();_flatWM.set(visibleStores,m)}
+  let a=m.get(byStore);
+  if(!a){a=visibleStores.flatMap(st=>byStore[st]||[]);m.set(byStore,a)}
+  return a;
+}
 function totalVal(def,visibleStores,byStore,dates){
-  const all=visibleStores.flatMap(st=>byStore[st]||[]);
-  return calcV(all,def,dates);
+  return calcV(flatRows(visibleStores,byStore),def,dates);
 }
 function totalMom(def,visibleStores,byStore,p,mds){
-  const all=visibleStores.flatMap(st=>byStore[st]||[]);
+  const all=flatRows(visibleStores,byStore);
   const c=calcV(all,def,mds[p].cur),pv=calcV(all,def,mds[p].prev);
   if(c==null||pv==null||pv===0)return null;
   return isRateDef(def)?(c-pv):(c/pv-1);
