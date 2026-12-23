@@ -1056,6 +1056,7 @@ const METRIC_DEFS={
   {"m": "订单分析", "n": "有效订单", "k": "sum", "f": "有效订单"},
   {"m": "订单分析", "n": "取消订单", "k": "sum", "f": "取消订单"},
   {"m": "订单分析", "n": "商责取消订单", "k": "sum", "f": "商责取消订单"},
+  {"m": "客单价", "n": "单均实收差", "k": "diff", "x": {"k": "ratio", "a": "顾客实付", "b": "有效订单"}, "y": {"k": "ratio", "a": "订单收入", "b": "有效订单"}},
   {"m": "客单价", "n": "实付单均价", "k": "ratio", "a": "顾客实付", "b": "有效订单"},
   {"m": "客单价", "n": "单均收入", "k": "ratio", "a": "订单收入", "b": "有效订单"},
   {"m": "流量漏斗", "n": "曝光人数", "k": "sum", "f": "曝光人数"},
@@ -1111,6 +1112,7 @@ const METRIC_DEFS={
   {"m": "订单分析", "n": "有效订单", "k": "sum", "f": "有效订单"},
   {"m": "订单分析", "n": "无效订单", "k": "sum", "f": "无效订单"},
   {"m": "订单分析", "n": "商责退单数", "k": "sum", "f": "商责退单数"},
+  {"m": "客单价", "n": "单均实收差", "k": "diff", "x": {"k": "ratio", "a": "顾客实付总额", "b": "有效订单"}, "y": {"k": "ratio", "a": "收入", "b": "有效订单"}},
   {"m": "客单价", "n": "单均实付", "k": "ratio", "a": "顾客实付总额", "b": "有效订单"},
   {"m": "客单价", "n": "单均收入", "k": "ratio", "a": "收入", "b": "有效订单"},
   {"m": "流量漏斗", "n": "曝光人数", "k": "sum", "f": "曝光人数"},
@@ -1408,6 +1410,10 @@ function calcV(rows,def,dates){
   if(def.k==='combo_ratio'){
     const num=sel.reduce((a,r)=>a+def.c.reduce((s,f)=>s+fval(r,f),0),0),den=sel.reduce((a,r)=>a+fval(r,def.b),0);
     return den?num/den:null;
+  }
+  if(def.k==='diff'){
+    const vx=calcV(rows,def.x,dates),vy=calcV(rows,def.y,dates);
+    return (vx==null||vy==null)?null:(vx-vy);
   }
   if(def.k==='last'){
     // 存量/评分型：取区间内最后一天，跨店取【平均】（不是求和！店铺分90不该变成2186）
