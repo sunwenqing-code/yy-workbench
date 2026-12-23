@@ -738,7 +738,7 @@ async function loadAll(){
   }catch(e){if(seq===loadAllSeq)toast('加载失败：'+e.message.slice(0,80))}
   if(seq!==loadAllSeq)return;  // 被新加载取代：不渲染旧结果
   try{updateRegionDropdowns()}catch(e){}
-  renderAll();renderBoard();
+  renderAll();
   try{renderDiag('美团');renderDiag('闪购')}catch(e){}
   loadDiagStatus();  // 异步拉云端诊断状态（表未建则静默用本地）
 }
@@ -789,11 +789,16 @@ function filtProvince(){return regionF.province}
 function filtCityRegion(){return regionF.city}
 function setRegionF(kind,val){
   regionF[kind]=val||'';
-  // 同步到所有同名下拉
   ['fProvince','dgProvince','dsProvince','dsProvinceSg'].forEach(id=>{const e=$(id);if(e)e.value=regionF.province});
   ['fCityRegion','dgCity','dsCity','dsCitySg'].forEach(id=>{const e=$(id);if(e)e.value=regionF.city});
-  renderAll();renderBoard();renderSummary();
-  try{initDiag('美团');initDiag('闪购');renderDiag('美团');renderDiag('闪购')}catch(e){}
+  // 只重绘当前可见视图：筛选在看板页时不再连带动动作/待办/门店/双平台诊断页全量重算
+  const onView=v=>{const e=$('view-'+v);return e&&e.classList.contains('on')};
+  renderBoard();
+  if($('summaryView')&&$('summaryView').style.display!=='none')renderSummary();
+  if(onView('diagMt')){try{initDiag('美团');renderDiag('美团')}catch(e){}}
+  if(onView('diagSg')){try{initDiag('闪购');renderDiag('闪购')}catch(e){}}
+  if(onView('actions')){try{renderActions();renderActionStats();renderKPI()}catch(e){}}
+  if(onView('todos')){try{renderTodos()}catch(e){}}
   updateRegionDropdowns();
 }
 // 用门店档案里已有的省份/城市填充所有下拉，保留当前选中
@@ -848,7 +853,7 @@ function saveFocus(){
   focusCfg={ids:[...new Set(resolved.map(x=>x.id))],names,updated:new Date().toISOString()};
   saveFocusLocal();closeModal();toast(`已关注 ${names.length} 家门店`);
 }
-function saveFocusLocal(){saveFocusCfg();renderAll();renderBoard();renderSummary();renderDiag('美团');renderDiag('闪购')}
+function saveFocusLocal(){saveFocusCfg();renderAll();renderSummary();renderDiag('美团');renderDiag('闪购')}
 function clearFocus(){
   focusCfg={ids:[],names:[],updated:''};saveFocusLocal();closeModal();toast('已清空，恢复显示全部门店');
 }
@@ -1823,15 +1828,18 @@ function allStoresRaw(){return[...new Set(rawData.filter(r=>r.platform===curPlat
 // 门店ID映射（看板用）：从原始数据 fields 提取，按「平台|归一化店名」索引（美团=门店id，闪购=门店编号）
 // 注意：下方批量导入处的 storeIdMap(plat) 返回结构相反（ID→店名），两者必须不同名，否则后者覆盖前者导致看板ID全空
 // 不缓存：rawData 异步加载，缓存可能在数据就绪前被写成空；1920行实时遍历代价可忽略
+const _storeIdMapWM=new WeakMap();  // 按 rawData 引用缓存，切平台/筛选时不再全表重复 JSON.parse
 function storeIdByNameMap(){
-  const m={};
+  let m=_storeIdMapWM.get(rawData);
+  if(m)return m;
+  m={};
   for(const r of rawData){
-    let f=r.fields;if(typeof f==='string'){try{f=JSON.parse(f)}catch(e){continue}}
-    if(!f)continue;
+    const f=rowFields(r);
     let id=String(f['门店id']||f['门店编号']||f['门店ID']||'').trim();
     if(!id)for(const k of Object.keys(f))if(/门店(编号|id|ID)$/i.test(k)&&String(f[k]).trim()){id=String(f[k]).trim();break}
     if(id)m[r.platform+'|'+normStore(r.store_name)]=id;
   }
+  _storeIdMapWM.set(rawData,m);
   return m;
 }
 // ===== 门店档案白名单：看板只显示门店档案里维护的店 =====
@@ -1900,7 +1908,9 @@ function syncMs(){
   }
 }
 function setMsStoreInverse(){const all=allStoresRaw();selStores=new Set(all.filter(s=>!selStores.has(s)));syncMs();renderBoard()}
-function toggleStore(el){const st=el.value;if(el.checked)selStores.add(st);else selStores.delete(st);const item=el.closest('.ms-item');if(item)item.classList.toggle('checked',el.checked);updateMsTrigger();renderBoard()}
+let _boardRaf=0;
+function scheduleBoard(){if(_boardRaf)return;_boardRaf=requestAnimationFrame(()=>{_boardRaf=0;renderBoard()})}
+function toggleStore(el){const st=el.value;if(el.checked)selStores.add(st);else selStores.delete(st);const item=el.closest('.ms-item');if(item)item.classList.toggle('checked',el.checked);updateMsTrigger();scheduleBoard()}
 
 // ===== 通用多选门店筛选（动作页/待办页共用，复用 .ms-* 样式） =====
 const multiStoreCfg={
@@ -2721,8 +2731,9 @@ function renderBoard(){
   const curDates=selectedDates();          // 本期：选定区间内实际有数据的日期
   const mds={日:periodRange('日'),周:periodRange('周'),月:periodRange('月')};
   const dateLabel=curDates.length?(curDates[0]+(curDates.length>1?' ~ '+curDates[curDates.length-1]:'')):'无数据';
-  let stores=allStoresRaw().filter(st=>(!selStores.size||selStores.has(st))&&(!cityF||storeCity(st)===cityF)&&focusMatch(st)&&regionMatch(st));
-  const byStore={};for(const st of allStoresRaw())byStore[st]=[];
+  const allStores=allStoresRaw();
+  let stores=allStores.filter(st=>(!selStores.size||selStores.has(st))&&(!cityF||storeCity(st)===cityF)&&focusMatch(st)&&regionMatch(st));
+  const byStore={};for(const st of allStores)byStore[st]=[];
   for(const r of rows)if(byStore[r.store_name])byStore[r.store_name].push(r);
   // 列筛选
   stores=stores.filter(st=>applyColFilter(st,defs,byStore,curDates,period,mds));
@@ -2763,7 +2774,7 @@ function renderBoard(){
       const cur=colFilter[d.n]||(sortState.metric===d.n&&sortState.byMom?(sortState.dir==='asc'?'sortdown':'sortup'):'all');
       const opt=(v,label,sel)=>`<option value="${v}" ${cur===sel?'selected':''}>${label}</option>`;
       const wt=d.w?`<span style="font-size:9px;color:#b45309;font-weight:600;margin-left:2px">${esc(d.w)}</span>`:'';
-      return `<th class="${isSorted?'col-sorted':''}"><div class="th-inner"><span class="th-name ${isSorted?'sort-active':''}" onclick="sortBy('${esc(d.n)}')" title="点击切换：降序 → 升序 → 取消排序">${star}${esc(d.n)}${wt}${arrow}</span><span class="trend-btn" onclick="openMetricTrend('${esc(d.n)}','__ALL__')" title="查看「${esc(d.n)}」近几天折线趋势（合计）"><svg width="11" height="11" viewBox="0 0 12 12"><path d="M1 9L4.2 5.5L6.5 7.5L11 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><select class="col-filter" title="筛选/按环比排序" onchange="setColFilter('${esc(d.n)}',this.value)">${opt('all','全部','all')}<option disabled>── 筛选 ──</option>${opt('bad','环比降','bad')}${opt('good','环比升','good')}${opt('zero','值为0','zero')}<option disabled>── 按环比排序 ──</option>${opt('sortdown','↓ 跌最多在前','sortdown')}${opt('sortup','↑ 涨最多在前','sortup')}</select></div><span class="th-sub">值/${period}环比</span></th>`;
+      return `<th class="${isSorted?'col-sorted':''}"><div class="th-inner"><span class="th-name ${isSorted?'sort-active':''}" onclick="sortBy('${esc(d.n)}')" title="点击切换：降序 → 升序 → 取消排序">${star}${esc(d.n)}${wt}${arrow}</span><span class="trend-btn" data-m="${esc(d.n)}" data-s="__ALL__" title="查看「${esc(d.n)}」近几天折线趋势（合计）"><svg width="11" height="11" viewBox="0 0 12 12"><path d="M1 9L4.2 5.5L6.5 7.5L11 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><select class="col-filter" title="筛选/按环比排序" onchange="setColFilter('${esc(d.n)}',this.value)">${opt('all','全部','all')}<option disabled>── 筛选 ──</option>${opt('bad','环比降','bad')}${opt('good','环比升','good')}${opt('zero','值为0','zero')}<option disabled>── 按环比排序 ──</option>${opt('sortdown','↓ 跌最多在前','sortdown')}${opt('sortup','↑ 涨最多在前','sortup')}</select></div><span class="th-sub">值/${period}环比</span></th>`;
     };
     const hasGroups=gdefs.some(d=>d.g);   // 有 g 字段的板块（美团体验分析）启用两级分组表头
     html+='<div class="tbl-wrap"><table class="mod-table"><thead>';
@@ -2788,7 +2799,7 @@ function renderBoard(){
       const v=totalDispVal(d,stores,byStore,curDates);
       const m=totalMom(d,stores,byStore,period,mds);
       const ms=m==null?'<span class="muted">-</span>':`<span class="${momClass(d,m)}">${momText(d,m)}</span>`;
-      html+=`<td class="trend-cell" onclick="openMetricTrend('${esc(d.n)}','__ALL__')" title="点击看「${esc(d.n)}」近几天折线趋势（合计）">${fmtMetric(d,v)}<br>${ms}</td>`;
+      html+=`<td class="trend-cell" data-m="${esc(d.n)}" data-s="__ALL__" title="点击看趋势">${fmtMetric(d,v)}<br>${ms}</td>`;
     }
     html+='</tr>';
     const valsByDef={};for(const d of gdefs)valsByDef[d.n]=stores.map(st=>dispVal(byStore,st,d,curDates));
@@ -2801,7 +2812,7 @@ function renderBoard(){
         const cl=momClass(d,m);
         const ms=m==null?'<span class="muted">-</span>':`<span class="${cl}">${momText(d,m)}</span>`;
         const csc=csClass(d,v,valsByDef[d.n]);
-        html+=`<td class="${csc} trend-cell" onclick="openMetricTrend('${esc(d.n)}','${esc(st)}')" title="点击看「${esc(st)}」的「${esc(d.n)}」近几天折线趋势">${fmtMetric(d,v)}<br>${ms}</td>`;
+        html+=`<td class="${csc} trend-cell" data-m="${esc(d.n)}" data-s="${esc(st)}" title="点击看趋势">${fmtMetric(d,v)}<br>${ms}</td>`;
       }
       html+='</tr>';
     }
@@ -4450,6 +4461,10 @@ $('importStores').onclick=()=>{if(!meCan('can_manage_stores')){toast('没有门�
 $('storeCsvFile').onchange=e=>{if(e.target.files[0])importStoresCSV(e.target.files[0]);e.target.value=''};
 // 恢复「选整周自动切周环比」开关状态
 if($('autoPeriodOnWeek'))$('autoPeriodOnWeek').checked=autoPeriodOnWeek;
+$('boardContent').addEventListener('click',e=>{
+  const t=e.target.closest&&e.target.closest('.trend-cell,.trend-btn');
+  if(t)openMetricTrend(t.dataset.m,t.dataset.s);
+});
 </script>
 </body>
 </html>
