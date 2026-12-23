@@ -708,6 +708,7 @@ async function loadAll(){
       if(part.length<1000)break;
     }
     rawData=allRows;
+    rawData.forEach(rowFields);  // 预解析每行 fields 并缓存，筛选/渲染零重复 parse
     resetArchWhite();  // 原始数据/档案变了，重建门店档案白名单
     // 分析快照表可能未建，单独容错，不影响其他模块
     boardSnap={};
@@ -1186,8 +1187,16 @@ const COLOR_KEYS={
 const ALIAS={'入店人数':'进店人数','入店新客':'新客进店人数','曝光新客':'新客曝光人数',
   '下单新客':'新客下单人数','入店老客':'老客进店人数','曝光老客':'老客曝光人数',
   '下单老客':'老客下单人数','下单人数':'下单人数'};
+// 行字段解析缓存：rawData 加载时一次性解析，渲染期复用对象，避免反复 JSON.parse 大 JSON 字符串
+function rowFields(r){
+  if(r._f)return r._f;
+  let f=r.fields;
+  if(typeof f==='string'){try{f=JSON.parse(f)}catch(e){f={}}}
+  if(!f||typeof f!=='object')f={};
+  return (r._f=f);
+}
 function fval(row,field){
-  const f=typeof row.fields==='string'?JSON.parse(row.fields):row.fields;
+  const f=rowFields(row);
   let k=field;
   if(curPlat==='闪购'&&ALIAS[field]&&f[ALIAS[field]]!=null)k=ALIAS[field];
   const v=f[k]; if(v==null||v==='')return 0;
@@ -1557,7 +1566,7 @@ async function uploadRaw(file,plat){
     const revKey=plat==='美团'?'订单收入':'收入';
     const badRows=[];let zeroAll=0;
     for(const r of recs){
-      let f={};try{f=JSON.parse(r.fields)}catch(e){}
+      const f=rowFields(r);
       const nv=x=>{const n=parseFloat(String(x==null?'':x).replace(/,/g,''));return isNaN(n)?0:n};
       const rev=nv(f[revKey]),ord=nv(f['有效订单']);
       if(rev===0){zeroAll++;if(ord>0)badRows.push({s:r.store_name,d:r.data_date,ord})}
@@ -1981,7 +1990,7 @@ function smDates(){
 }
 function smRows(plat){const ids=multiStoreCfg.summary.sel;return rawData.filter(r=>r.platform===plat&&inArchive(plat,r.store_name)&&(!ids.size||ids.has(r.store_name)||[...ids].some(x=>normStore(x)===normStore(r.store_name)))&&focusMatch(r.store_name)&&regionMatch(r.store_name))}
 function smVal(plat,dates,metric){const rows=smRows(plat).filter(r=>dates.includes(r.data_date));
-  return rows.reduce((a,r)=>{const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;return a+(metric==='order'?Number(f['有效订单']||0):Number(f[smField(plat)]||0))},0);
+  return rows.reduce((a,r)=>{const f=rowFields(r);return a+(metric==='order'?Number(f['有效订单']||0):Number(f[smField(plat)]||0))},0);
 }
 function smShift(dates,period){ // 本期日期按周期前移，返回对比日期数组
   return dates.map(ds=>{const d=parseD(ds);if(period==='日')d.setDate(d.getDate()-1);else if(period==='周')d.setDate(d.getDate()-7);else d.setMonth(d.getMonth()-1);return dstr(d)});
@@ -2003,7 +2012,7 @@ function smAggMetrics(plats,dates){
     let pr=0,po=0,pe=0,pi=0,pb=0;
     for(const r of smRows(p)){
       if(!dates.includes(r.data_date))continue;
-      const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;
+      const f=rowFields(r);
       pr+=Number(f[smField(p)]||0);po+=Number(f['有效订单']||0);
       pe+=Number(f['曝光人数']||0);pi+=Number(f[p==='美团'?'入店人数':'进店人数']||0);
       pb+=Number(f['下单人数']||0);
@@ -2138,13 +2147,13 @@ function renderSummary(){
         if(prs.length){
           const lastDay=[...new Set(prs.map(r=>r.data_date))].sort().reverse()[0];
           const dv=prs.filter(r=>r.data_date===lastDay).map(r=>{
-            const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;
+            const f=rowFields(r);
             return Number(f[repField(p)]||0);
           }).filter(v=>v>0);
           if(dv.length)repVals.push(dv.reduce((a,b)=>a+b,0)/dv.length);
         }
         for(const r of prs){
-          const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;
+          const f=rowFields(r);
           rev+=Number(f[smField(p)]||0);order+=Number(f['有效订单']||0);
           expo+=Number(f['曝光人数']||0);enter+=Number(f[p==='美团'?'入店人数':'进店人数']||0);
           buy+=Number(f['下单人数']||0);
@@ -2223,7 +2232,7 @@ function renderSummary(){
         const rf=revFieldOf(p);
         smRows(p).filter(r=>r.data_date===ds).forEach(r=>{
           const st=normStore(r.store_name);
-          const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;
+          const f=rowFields(r);
           if(!m[st])m[st]={orders:0,rev:0};
           m[st].orders+=Number(f['有效订单']||0);
           m[st].rev+=Number(f[rf]||0);
@@ -2582,7 +2591,7 @@ function storeCity(st){
   if(m)return m.city_type;
   // 档案缺失时回退数据行的「是否直营」（闪购有此字段）；美团无此字段，不拿城市名冒充城市类型
   const rec=rawData.find(r=>r.platform===curPlat&&r.store_name===st);
-  if(rec){const f=typeof rec.fields==='string'?JSON.parse(rec.fields):rec.fields;
+  if(rec){const f=rowFields(rec);
     if(f['是否直营']!=null)return String(f['是否直营']).includes('是')?'直营':'代理商';}
   return '';
 }
@@ -3891,7 +3900,7 @@ function storeIdMap(plat){
   const map={};
   for(const r of rawData){
     if(r.platform!==plat)continue;
-    const f=typeof r.fields==='string'?JSON.parse(r.fields):r.fields;
+    const f=rowFields(r);
     const id=String(mkField(f)||'').trim();
     if(id&&r.store_name&&!map[id])map[id]=r.store_name;  // 同一ID取首次出现
   }
