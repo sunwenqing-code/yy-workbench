@@ -107,6 +107,10 @@ thead .store-col{background:#f8fafc}
 .th-name:hover{color:#4f46e5;text-decoration:underline}
 .th-name.sort-active{color:#4f46e5;background:#eef2ff;padding:1px 4px;border-radius:4px}
 .sort-arrow{font-size:11px;margin-left:2px}
+.trend-btn{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:2px;border-radius:4px;cursor:pointer;color:#7c3aed;flex-shrink:0}
+.trend-btn:hover{background:#ede9fe;color:#5b21b6}
+.mod-table td.trend-cell{cursor:pointer}
+.mod-table td.trend-cell:hover{background:#f5f3ff}
 th.col-sorted{background:#eef2ff!important}
 .th-sub{font-weight:400;font-size:9px;color:#9ca3af}
 .col-filter{font-size:9px;padding:0;border:1px solid #e5e7eb;border-radius:3px;background:#fff;color:#6b7280;max-width:58px;cursor:pointer}
@@ -2383,6 +2387,116 @@ function drawSmOrderTrend(){
   hit.addEventListener('mousemove',onMove);
   hit.addEventListener('mouseleave',()=>{hover.style.display='none';tip.style.display='none'});
 }
+// ===== 指标折线趋势弹窗：点表头图标看合计、点单元格看单店，近 N 天 + 上期对比 =====
+let boardCtx=null, metricTrendState={def:'',store:'__ALL__',days:'cur'};
+function openMetricTrend(metric,store){
+  if(!boardCtx){toast('数据加载中，请稍候再点');return}
+  metricTrendState={def:metric,store:store||'__ALL__',days:'cur'};
+  renderMetricTrend();
+}
+function setMetricTrendDays(d){metricTrendState.days=d;renderMetricTrend()}
+function renderMetricTrend(){
+  const c=boardCtx,def=c.defs.find(x=>x.n===metricTrendState.def);if(!def||!c)return;
+  const st=metricTrendState.store,isAll=st==='__ALL__';
+  const title=isAll?`合计（${c.stores.length}店）`:st;
+  const allDates=[...new Set(rawData.filter(r=>r.platform===c.curPlat).map(r=>r.data_date))].sort();
+  const end=c.curDates.length?c.curDates[c.curDates.length-1]:(allDates[allDates.length-1]||'');
+  const pool=allDates.filter(d=>d<=end);
+  const dayOpts=[['cur','当前区间'],['7','7天'],['14','14天'],['30','30天'],['all','全部']];
+  const btns=dayOpts.map(([v,lb])=>{
+    const on=metricTrendState.days===v;
+    return `<button onclick="setMetricTrendDays('${v}')" style="padding:4px 11px;font-size:12px;border:1px solid var(--border);border-radius:6px;cursor:pointer;background:${on?'#7c3aed':'transparent'};color:${on?'#fff':'var(--muted)'}">${lb}</button>`;
+  }).join('');
+  const N=metricTrendState.days==='cur'?Math.max(1,c.curDates.length):(metricTrendState.days==='all'?pool.length:Number(metricTrendState.days));
+  const curWin=pool.slice(-Math.min(N,pool.length));
+  const above=curWin.length<N;
+  openModal(`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+      <h2 style="margin:0;font-size:16px">${esc(def.n)} · 折线趋势</h2>
+      <span style="font-size:12px;color:var(--muted)">${esc(title)} · ${c.curPlat}</span>
+      <span style="margin-left:auto;display:flex;gap:5px">${btns}</span>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">橙实线=本期 · 蓝虚线=上期（等天数前移） · 环比 <span style="color:#dc2626">红=涨</span>/<span style="color:#16a34a">绿=跌</span>${above?' · <span style="color:#f59e0b">该区间仅有'+curWin.length+'天数据</span>':''}</div>
+    <div id="mtChart"></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">关闭</button></div>`,780);
+  setTimeout(drawMetricTrend,0);
+}
+function drawMetricTrend(){
+  const el=$('mtChart'),c=boardCtx;if(!el||!c)return;
+  const def=c.defs.find(x=>x.n===metricTrendState.def);if(!def)return;
+  const st=metricTrendState.store,isAll=st==='__ALL__';
+  const allDates=[...new Set(rawData.filter(r=>r.platform===c.curPlat).map(r=>r.data_date))].sort();
+  const end=c.curDates.length?c.curDates[c.curDates.length-1]:(allDates[allDates.length-1]||'');
+  const pool=allDates.filter(d=>d<=end);
+  const N=metricTrendState.days==='cur'?Math.max(1,c.curDates.length):(metricTrendState.days==='all'?pool.length:Number(metricTrendState.days));
+  const curWin=pool.slice(-Math.min(N,pool.length));
+  const n=curWin.length;
+  if(!n){el.innerHTML='<div class="empty" style="padding:24px">该区间无数据</div>';return}
+  // 上期=本期每个日期往前等天数平移，逐日对齐
+  const prevWin=curWin.map(d=>{const dt=parseD(d);dt.setDate(dt.getDate()-n);return dstr(dt)});
+  const valAt=d=>isAll?totalDispVal(def,c.stores,c.byStore,[d]):dispVal(c.byStore,st,def,[d]);
+  const rows=curWin.map((d,i)=>({ds:d,cur:valAt(d),prev:(prevWin[i]&&allDates.includes(prevWin[i]))?valAt(prevWin[i]):null}));
+  const w=Math.max(el.clientWidth||700,360),h=300,pad=54;
+  const vals=rows.flatMap(r=>[r.cur,r.prev]).filter(v=>v!=null&&isFinite(v));
+  const maxV=Math.max(...vals,0),minV=Math.min(...vals,0);
+  const hi=maxV<=0?1:maxV*1.12,lo=minV<0?minV*1.12:0;
+  const span=hi-lo||1;
+  const x=i=>pad+(w-2*pad)*(n===1?0.5:i/(n-1));
+  const y=v=>h-34-(h-70)*((v-lo)/span);
+  const pathOf=k=>{let s='',pen=false;rows.forEach((r,i)=>{const v=r[k];if(v==null){pen=false;return}s+=(pen?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1)+' ';pen=true});return s};
+  const pathCur=pathOf('cur'),pathPrev=pathOf('prev');
+  let dots='',dotsP='';
+  rows.forEach((r,i)=>{
+    if(n<=16||i%Math.ceil(n/16)===0){
+      if(r.cur!=null)dots+=`<circle cx="${x(i).toFixed(1)}" cy="${y(r.cur).toFixed(1)}" r="2.6" fill="#f59e0b" stroke="#fff" stroke-width="1"/>`;
+      if(r.prev!=null)dotsP+=`<circle cx="${x(i).toFixed(1)}" cy="${y(r.prev).toFixed(1)}" r="2.2" fill="#3b82f6" stroke="#fff" stroke-width="1"/>`;
+    }
+  });
+  let grid='';for(let k=0;k<=4;k++){const gv=lo+span*k/4,gy=y(gv);grid+=`<line x1="${pad}" y1="${gy.toFixed(1)}" x2="${w-pad}" y2="${gy.toFixed(1)}" stroke="#eef0f3"/><text x="${pad-6}" y="${(gy+3).toFixed(1)}" text-anchor="end" fill="#9ca3af">${fmtMetric(def,gv)}</text>`}
+  const mom=(cur,prev)=>{if(cur==null||prev==null)return null;if(def.abs||isRateDef(def))return cur-prev;if(prev===0)return null;return cur/prev-1};
+  const title=isAll?'合计（'+c.stores.length+'店）':st;
+  el.innerHTML=`<div style="position:relative">
+    <svg id="mtSvg" width="100%" height="${h}" viewBox="0 0 ${w} ${h}" style="font-size:10px;color:#9ca3af;cursor:crosshair">
+      ${grid}
+      <path d="${pathPrev}" fill="none" stroke="#3b82f6" stroke-width="1.8" stroke-dasharray="4 3" opacity="0.75"/>
+      <path d="${pathCur}" fill="none" stroke="#f59e0b" stroke-width="2.4"/>
+      ${dotsP}${dots}
+      <g id="mtHover" style="display:none"><line id="mtHoverLine" y1="20" y2="${h-34}" stroke="#9ca3af" stroke-width="1" stroke-dasharray="3 3"/><circle id="mtHoverO" r="4.5" fill="#f59e0b" stroke="#fff" stroke-width="1.5"/><circle id="mtHoverP" r="4.5" fill="#3b82f6" stroke="#fff" stroke-width="1.5"/></g>
+      <text x="${pad}" y="13" fill="#f59e0b" font-weight="600">━ 本期</text>
+      <text x="${pad+52}" y="13" fill="#3b82f6" font-weight="600">┄ 上期（${n}天前）</text>
+      <text x="${w-pad}" y="13" text-anchor="end" fill="#6b7280" font-weight="600">${esc(title)}</text>
+      <text x="${pad}" y="${h-10}">${rows[0].ds.slice(5)}</text>
+      <text x="${w-pad-34}" y="${h-10}">${rows[n-1].ds.slice(5)}</text>
+      <rect id="mtHit" x="${pad}" y="20" width="${w-2*pad}" height="${h-54}" fill="transparent"/>
+    </svg>
+    <div id="mtTip" style="display:none;position:absolute;z-index:5;pointer-events:none;background:#1f2937;color:#fff;border-radius:7px;padding:8px 10px;font-size:11px;line-height:1.6;box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:nowrap"></div>
+  </div>`;
+  const svg=$('mtSvg'),hit=$('mtHit'),hover=$('mtHover'),hl=$('mtHoverLine'),ho=$('mtHoverO'),hp=$('mtHoverP'),tip=$('mtTip');
+  const showTip=i=>{
+    const r=rows[i];if(!r)return;
+    hover.style.display='';
+    hl.setAttribute('x1',x(i));hl.setAttribute('x2',x(i));
+    if(r.cur!=null){ho.style.display='';ho.setAttribute('cx',x(i));ho.setAttribute('cy',y(r.cur))}else ho.style.display='none';
+    if(r.prev!=null){hp.style.display='';hp.setAttribute('cx',x(i));hp.setAttribute('cy',y(r.prev))}else hp.style.display='none';
+    const m=mom(r.cur,r.prev),mt=m==null?'-':momText(def,m);
+    const col=m==null?'#9ca3af':(m>0?'#f87171':(m<0?'#4ade80':'#9ca3af'));
+    tip.innerHTML=`<div style="font-weight:600;border-bottom:1px solid #4b5563;padding-bottom:4px;margin-bottom:4px">${r.ds}</div>
+      <div><span style="color:#fbbf24">●</span> 本期 <b>${fmtMetric(def,r.cur)}</b></div>
+      <div><span style="color:#60a5fa">●</span> 上期 <b>${fmtMetric(def,r.prev)}</b></div>
+      <div>环比 <b style="color:${col}">${mt}</b></div>`;
+    tip.style.display='block';
+    const svgRect=svg.getBoundingClientRect();
+    const px=svgRect.width*(x(i)/w);
+    let left=px+14;if(left+tip.offsetWidth>svgRect.width)left=px-tip.offsetWidth-14;if(left<0)left=0;
+    tip.style.left=left+'px';tip.style.top=(svgRect.height*(Math.max(y(r.cur==null?0:r.cur),y(r.prev==null?0:r.prev))/h)-10)+'px';
+  };
+  hit.addEventListener('mousemove',e=>{
+    const rect=svg.getBoundingClientRect();
+    const vx=(e.clientX-rect.left)/rect.width*w;
+    let i=Math.round((vx-pad)/(w-2*pad)*(n-1));
+    showTip(Math.max(0,Math.min(n-1,i)));
+  });
+  hit.addEventListener('mouseleave',()=>{hover.style.display='none';tip.style.display='none'});
+}
 function loadRawMeta(){
   const ds=[...new Set(rawData.filter(r=>r.platform==='美团').map(r=>r.data_date))].sort();
   const gs=[...new Set(rawData.filter(r=>r.platform==='闪购').map(r=>r.data_date))].sort();
@@ -2552,6 +2666,8 @@ function renderBoard(){
   for(const r of rows)if(byStore[r.store_name])byStore[r.store_name].push(r);
   // 列筛选
   stores=stores.filter(st=>applyColFilter(st,defs,byStore,curDates,period,mds));
+  // 供指标趋势弹窗复用同一份筛选口径与取数
+  boardCtx={curPlat,stores,byStore,defs,curDates,period,mds,byStoreAll:byStore};
   // 导出缓存：与本次渲染共用同一份筛选后的 stores / gdefs / 排序结果
   const expGroups=[];
   const expNum=(d,v)=>{if(v==null)return '';if(isRateDef(d))return Math.round(normRate(v)*10000)/100;if(isDecimalDef(d))return Math.round(v*100)/100;return Math.round(v)};
@@ -2587,7 +2703,7 @@ function renderBoard(){
       const cur=colFilter[d.n]||(sortState.metric===d.n&&sortState.byMom?(sortState.dir==='asc'?'sortdown':'sortup'):'all');
       const opt=(v,label,sel)=>`<option value="${v}" ${cur===sel?'selected':''}>${label}</option>`;
       const wt=d.w?`<span style="font-size:9px;color:#b45309;font-weight:600;margin-left:2px">${esc(d.w)}</span>`:'';
-      return `<th class="${isSorted?'col-sorted':''}"><div class="th-inner"><span class="th-name ${isSorted?'sort-active':''}" onclick="sortBy('${esc(d.n)}')" title="点击切换：降序 → 升序 → 取消排序">${star}${esc(d.n)}${wt}${arrow}</span><select class="col-filter" title="筛选/按环比排序" onchange="setColFilter('${esc(d.n)}',this.value)">${opt('all','全部','all')}<option disabled>── 筛选 ──</option>${opt('bad','环比降','bad')}${opt('good','环比升','good')}${opt('zero','值为0','zero')}<option disabled>── 按环比排序 ──</option>${opt('sortdown','↓ 跌最多在前','sortdown')}${opt('sortup','↑ 涨最多在前','sortup')}</select></div><span class="th-sub">值/${period}环比</span></th>`;
+      return `<th class="${isSorted?'col-sorted':''}"><div class="th-inner"><span class="th-name ${isSorted?'sort-active':''}" onclick="sortBy('${esc(d.n)}')" title="点击切换：降序 → 升序 → 取消排序">${star}${esc(d.n)}${wt}${arrow}</span><span class="trend-btn" onclick="openMetricTrend('${esc(d.n)}','__ALL__')" title="查看「${esc(d.n)}」近几天折线趋势（合计）"><svg width="11" height="11" viewBox="0 0 12 12"><path d="M1 9L4.2 5.5L6.5 7.5L11 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><select class="col-filter" title="筛选/按环比排序" onchange="setColFilter('${esc(d.n)}',this.value)">${opt('all','全部','all')}<option disabled>── 筛选 ──</option>${opt('bad','环比降','bad')}${opt('good','环比升','good')}${opt('zero','值为0','zero')}<option disabled>── 按环比排序 ──</option>${opt('sortdown','↓ 跌最多在前','sortdown')}${opt('sortup','↑ 涨最多在前','sortup')}</select></div><span class="th-sub">值/${period}环比</span></th>`;
     };
     const hasGroups=gdefs.some(d=>d.g);   // 有 g 字段的板块（美团体验分析）启用两级分组表头
     html+='<div class="tbl-wrap"><table class="mod-table"><thead>';
@@ -2612,7 +2728,7 @@ function renderBoard(){
       const v=totalDispVal(d,stores,byStore,curDates);
       const m=totalMom(d,stores,byStore,period,mds);
       const ms=m==null?'<span class="muted">-</span>':`<span class="${momClass(d,m)}">${momText(d,m)}</span>`;
-      html+=`<td title="${esc(d.n)}合计：${fmtMetric(d,v)}">${fmtMetric(d,v)}<br>${ms}</td>`;
+      html+=`<td class="trend-cell" onclick="openMetricTrend('${esc(d.n)}','__ALL__')" title="点击看「${esc(d.n)}」近几天折线趋势（合计）">${fmtMetric(d,v)}<br>${ms}</td>`;
     }
     html+='</tr>';
     const valsByDef={};for(const d of gdefs)valsByDef[d.n]=stores.map(st=>dispVal(byStore,st,d,curDates));
@@ -2625,7 +2741,7 @@ function renderBoard(){
         const cl=momClass(d,m);
         const ms=m==null?'<span class="muted">-</span>':`<span class="${cl}">${momText(d,m)}</span>`;
         const csc=csClass(d,v,valsByDef[d.n]);
-        html+=`<td class="${csc}" title="${esc(d.n)}：${fmtMetric(d,v)}">${fmtMetric(d,v)}<br>${ms}</td>`;
+        html+=`<td class="${csc} trend-cell" onclick="openMetricTrend('${esc(d.n)}','${esc(st)}')" title="点击看「${esc(st)}」的「${esc(d.n)}」近几天折线趋势">${fmtMetric(d,v)}<br>${ms}</td>`;
       }
       html+='</tr>';
     }
@@ -3905,8 +4021,8 @@ function filterStoreOpts(searchId,selId){
   sel.innerHTML=(withEmpty?'<option value="">选择门店</option>':'')+list.map(n=>`<option ${normStore(cur)===normStore(n)?'selected':''}>${esc(n)}</option>`).join('');
   if(cur&&list.some(n=>normStore(n)===normStore(cur)))sel.value=list.find(n=>normStore(n)===normStore(cur));
 }
-function openModal(html){
-  $('modalBox').innerHTML=html;$('modal').classList.remove('hidden');
+function openModal(html,width){
+  const mb=$('modalBox');mb.innerHTML=html;mb.style.width=width||'560px';$('modal').classList.remove('hidden');
   // 主按钮点击后立即禁用，防止重复提交（保存函数内部会 closeModal 重建，下次打开自动恢复）
   const primary=$('modalBox').querySelector('.acts .btn.primary');
   if(primary)primary.addEventListener('click',()=>{
