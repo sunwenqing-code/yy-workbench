@@ -319,7 +319,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.9</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.10</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -4379,7 +4379,18 @@ async function saveBatchTodo(){
 }
 
 // 门店选项（括号归一化去重，全角/半角视为同一店）；保留首次出现的写法
-function dedupStores(){const m=new Map();stores.filter(visible).forEach(s=>{const k=normStore(s.store_name);if(!m.has(k))m.set(k,s.store_name)});return [...m.values()].sort()}
+function dedupStores(){
+  const m=new Map();
+  const add=s=>{const k=normStore(s);if(k&&!m.has(k))m.set(k,s)};
+  stores.filter(s=>visible(s.store_name)).forEach(s=>add(s.store_name));
+  // 门店档案表为空时（如二组 wy2_stores 尚未导入），从当前组原始数据兜底出负责门店（已按名单过滤），
+  // 保证动作/待办/账号管理的门店下拉可用，无需人工导档案
+  if(!m.size&&rawData.length){
+    rawData.filter(r=>allowIdSetOf(curGrp,r.platform).has(rowStoreId(r))&&inArchive(r.platform,r.store_name)&&visible(r.store_name))
+      .forEach(r=>add(r.store_name));
+  }
+  return [...m.values()].sort();
+}
 function storeOptions(sel,withEmpty){return (withEmpty?'<option value="">选择门店</option>':'')+dedupStores().map(n=>`<option ${sel===n||normStore(sel)===normStore(n)?'selected':''}>${esc(n)}</option>`).join('')}
 // 通用：可搜索门店下拉（搜索框 + select），searchId/selId 成对
 function storeSearchRow(selId,selected,withEmpty){
