@@ -33,6 +33,11 @@ textarea{resize:vertical;min-height:60px}
 #loginErr{color:var(--red);font-size:12px;margin-top:12px;min-height:18px}
 header{background:#fff;border-bottom:1px solid var(--line);padding:0 24px;display:flex;align-items:center;height:56px;gap:24px;position:sticky;top:0;z-index:20}
 header .logo{font-weight:600;font-size:16px;color:var(--purple)}
+.grp-tabs{display:inline-flex;gap:3px;background:#f3f4f6;border:1px solid var(--line);border-radius:8px;padding:3px}
+.grp-tabs button{border:0;background:transparent;padding:5px 14px;border-radius:6px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;transition:.15s}
+.grp-tabs button.on{background:var(--purple);color:#fff;box-shadow:0 1px 4px rgba(124,58,237,.25)}
+#loginBox .grp-tabs{margin:0 0 18px;width:100%;justify-content:center}
+#loginBox .grp-tabs button{flex:1;padding:8px 0;font-size:14px}
 header nav{display:flex;gap:4px;flex:1}
 header nav button{padding:8px 16px;border:none;background:none;cursor:pointer;font-size:14px;color:var(--muted);border-radius:6px}
 header nav button.on{background:#eef2ff;color:var(--blue);font-weight:500}
@@ -302,7 +307,8 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="login">
   <div id="loginBox">
-    <h1>芋圆壹号 · 运营工作台</h1>
+    <h1 id="loginTitle">芋圆壹号 · 运营工作台</h1>
+    <div class="grp-tabs" id="loginGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
     <p>团队协同 · 数据同步 · 动作跟进</p>
     <div class="field"><label>姓名</label><input id="loginName" placeholder="如：文卿"></div>
     <div class="field"><label>密码</label><input id="loginPass" type="password" placeholder="初始密码 1234"></div>
@@ -313,7 +319,8 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo">芋圆壹号 <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.2</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.3</span></div>
+    <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
       <button data-view="diagMt">美团单店诊断</button>
@@ -628,6 +635,13 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <script>
 const SUPA_URL='https://hlqlpbzouoifqbdzeojr.supabase.co';
+// ===== 一组 / 二组 切换：同库不同表前缀与 token 头，数据/动作/待办/档案/评分完全隔离 =====
+let curGrp='一组';  // '一组' | '二组'
+let PFX='wy_', HDR='x-wy-token';
+const GRPS=['一组','二组'];
+let sessions={};    // { '一组':{me,sb}, '二组':{me,sb} } 内存缓存，切组免重复登录
+try{const g=localStorage.getItem('wy_cur_group');if(g==='一组'||g==='二组')curGrp=g}catch(e){}
+PFX=curGrp==='二组'?'wy2_':'wy_'; HDR=curGrp==='二组'?'x-wy2-token':'x-wy-token';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhscWxwYnpvdW9pZnFiZHplb2pyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODM0MzIsImV4cCI6MjEwMDc1OTQzMn0.TJJ0HXgS_uEaUkL3wR4ZGp3mYbdRIwwVQLfNiHogUB0';
 let sb=null, me=null, acts=[], todos=[], stores=[], members=[];
 const ACT_TYPES=['活动调整','价格调整','商品上下架','评价回复','客诉处理','配送优化','其他'];
@@ -640,9 +654,10 @@ const today = () => new Date().toLocaleDateString('sv-SE');
 
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}
 function errmsg(e){let m=(e&&e.message)||String(e||'');try{const j=JSON.parse(m);if(j.message)m=j.message}catch(_){}if(/23514|check_violation|violates check constraint/i.test(m))return '这个值系统不允许，请刷新页面后重试';return m.slice(0,120)}
-function hd(){return {'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json','x-wy-token':me?(me.token||''):'','Prefer':'return=representation'}}
+function hd(){return {'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json',[HDR]:me?(me.token||''):'','Prefer':'return=representation'}}
 
 async function api(table,opts={}){
+  if(table.startsWith('wy_'))table=PFX+table.slice(3);  // 按当前组切 wy_/wy2_ 表
   if(opts.method&&opts.method!=='GET')selfWriteUntil=Date.now()+2500;
   const r=await fetch(SUPA_URL+'/rest/v1/'+table,{headers:hd(),...opts});
   if(!r.ok){const e=await r.text();throw new Error(e.slice(0,200))}
@@ -651,24 +666,17 @@ async function api(table,opts={}){
 async function login(){
   try{
     const name=$('loginName').value.trim(), pass=$('loginPass').value;
-    const r=await fetch(SUPA_URL+'/rest/v1/rpc/wy_login',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_name:name,p_pass:pass})});
+    const r=await fetch(SUPA_URL+'/rest/v1/rpc/'+PFX+'login',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_name:name,p_pass:pass})});
     const res=await r.json();
     if(!res.ok){$('loginErr').textContent='姓名或密码不对';return}
     me={name:res.name,role:res.role,stores:Array.isArray(res.stores)?res.stores:[],token:res.token||'',scope:res.scope||'all',
         can_upload:res.can_upload===true,can_manage_stores:res.can_manage_stores===true,
         can_batch_import:res.can_batch_import===true,can_export:res.can_export===true,
         can_manage_others:res.can_manage_others===true,can_assign_others:res.can_assign_others===true};
-    sb=supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:{'x-wy-token':(me.token||'')}}});
+    sb=supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:{[HDR]:(me.token||'')}}});
+    sessions[curGrp]={me,sb};
     $('login').classList.add('hidden');$('app').classList.remove('hidden');
-    $('whoami').textContent=me.name+(me.role==='admin'?' · 管理员':' · 成员');
-    $('adminBtn').style.display=me.role==='admin'?'':'none';
-    // 按权限显示入口
-    $('upMt').style.display=$('upSg').style.display=meCan('can_upload')?'':'none';
-    if($('upScore')){$('upScore').disabled=!meCan('can_upload');$('upScore').title=meCan('can_upload')?'上传淘宝闪购评分明细表（含满意度星级明细）':'没有上传数据源权限，请联系管理员开通'}
-    if($('upMtScore')){$('upMtScore').disabled=!meCan('can_upload');$('upMtScore').title=meCan('can_upload')?'上传美团新评分体系门店明细表':'没有上传数据源权限，请联系管理员开通'}
-    $('boardExport').style.display=meCan('can_export')?'':'none';
-    $('batchImport').style.display=$('batchTodo').style.display=meCan('can_batch_import')?'':'none';
-    $('addStore').style.display=$('importStores').style.display=meCan('can_manage_stores')?'':'none';
+    applyMeUI();
     await loadAll(); subscribe();
   }catch(e){
     const isFetch=/fetch|network|Failed/i.test(e.message||'');
@@ -681,6 +689,67 @@ async function login(){
     $('loginErr').textContent=tip;
     $('loginErr').style.whiteSpace='normal';$('loginErr').style.lineHeight='1.6';
   }
+}
+// ===== 一组 / 二组 切换 =====
+function syncGroupUI(){
+  const is2=curGrp==='二组';
+  document.querySelectorAll('.grp-tabs button').forEach(b=>b.classList.toggle('on',b.dataset.grp===curGrp));
+  document.title=(is2?'二组':'芋圆壹号')+' · 外卖运营工作台';
+  const gn=$('grpName');if(gn)gn.textContent=is2?'二组':'芋圆壹号';
+  const lt=$('loginTitle');if(lt)lt.textContent=(is2?'二组':'芋圆壹号')+' · 运营工作台';
+  const upMt=$('upMt'),upSg=$('upSg');
+  if(upMt)upMt.textContent=is2?'上传二组美团数据源':'上传美团数据源';
+  if(upSg)upSg.textContent=is2?'上传二组闪购数据源':'上传闪购数据源';
+}
+function resetGroupLocal(){
+  UNDO_KEY=PFX+'undo_stack';REDO_KEY=PFX+'redo_stack';
+  try{focusCfg=JSON.parse(localStorage.getItem(PFX+'focus_stores')||'{"ids":[],"names":[],"updated":""}')}catch(e){focusCfg={ids:[],names:[],updated:''}}
+  try{autoPeriodOnWeek=localStorage.getItem(PFX+'auto_period_week')==='1'}catch(e){autoPeriodOnWeek=false}
+  try{diagStatus=JSON.parse(localStorage.getItem(PFX+'diag_status')||'{}')}catch(e){diagStatus={}}
+  try{const sz=Number(localStorage.getItem(PFX+'action_page_size'));if([20,30,50].includes(sz))actionPageSize=sz;else actionPageSize=20}catch(e){actionPageSize=20}
+  try{undoStack=JSON.parse(localStorage.getItem(UNDO_KEY)||'[]');redoStack=JSON.parse(localStorage.getItem(REDO_KEY)||'[]')}catch(e){undoStack=[];redoStack=[]}
+  selStores=new Set();selDates=new Set();regionF={province:'',city:''};curPlat='美团';
+  ['fCityType','fProvince','fCityRegion','fBoardStart','fBoardEnd','fSearch','fStatus','fPlatform'].forEach(id=>{const e=$(id);if(e)e.value=''});
+  ['fProvince','dgProvince','dsProvince','dsProvinceSg'].forEach(id=>{const e=$(id);if(e)e.value=''});
+  ['fCityRegion','dgCity','dsCity','dsCitySg'].forEach(id=>{const e=$(id);if(e)e.value=''});
+  sortState={metric:'',dir:'desc'};colFilter={};actionPage=1;boardSnap={};
+  scoreData=[];mtScoreData=[];boardUpdatedInit&&boardUpdatedInit();
+}
+function boardUpdatedInit(){const b=$('boardUpdated');if(b)b.textContent=''}
+async function switchGroup(g){
+  if(g!=='一组'&&g!=='二组')return;
+  if(g===curGrp)return;
+  // 缓存当前组会话
+  sessions[curGrp]={me,sb};
+  try{if(sb)await sb.removeAllChannels()}catch(e){}
+  curGrp=g;PFX=g==='二组'?'wy2_':'wy_';HDR=g==='二组'?'x-wy2-token':'x-wy-token';
+  try{localStorage.setItem('wy_cur_group',g)}catch(e){}
+  syncGroupUI();resetGroupLocal();
+  const cached=sessions[g];
+  if(cached&&cached.me){
+    // 该组本次会话已登录过：直接恢复并重载
+    me=cached.me;sb=cached.sb;
+    $('login').classList.add('hidden');$('app').classList.remove('hidden');
+    applyMeUI();updateUndoUI();
+    await loadAll();subscribe();
+  }else{
+    // 需登录该组（登录页也用同一组切换按钮，只切标题不重载）
+    me=null;sb=null;
+    $('app').classList.add('hidden');$('login').classList.remove('hidden');
+    $('loginErr').textContent='';$('loginPass').value='';
+    $('loginName').focus();
+    updateUndoUI();
+  }
+}
+function applyMeUI(){
+  $('whoami').textContent=me.name+(me.role==='admin'?' · 管理员':' · 成员')+' · '+curGrp;
+  $('adminBtn').style.display=me.role==='admin'?'':'none';
+  $('upMt').style.display=$('upSg').style.display=meCan('can_upload')?'':'none';
+  if($('upScore')){$('upScore').disabled=!meCan('can_upload');$('upScore').title=meCan('can_upload')?'上传淘宝闪购评分明细表（含满意度星级明细）':'没有上传数据源权限，请联系管理员开通'}
+  if($('upMtScore')){$('upMtScore').disabled=!meCan('can_upload');$('upMtScore').title=meCan('can_upload')?'上传美团新评分体系门店明细表':'没有上传数据源权限，请联系管理员开通'}
+  $('boardExport').style.display=meCan('can_export')?'':'none';
+  $('batchImport').style.display=$('batchTodo').style.display=meCan('can_batch_import')?'':'none';
+  $('addStore').style.display=$('importStores').style.display=meCan('can_manage_stores')?'':'none';
 }
 let loadAllSeq=0;  // 并发锁：只认最后一次 loadAll 的结果，防止多次并发加载叠加导致数据翻倍
 async function loadAll(){
@@ -707,7 +776,7 @@ async function loadAll(){
       allRows=allRows.concat(part);
       if(part.length<1000)break;
     }
-    rawData=allRows;
+    rawData=curGrp==='二组'?allRows.filter(inAllowList):allRows;
     rawData.forEach(rowFields);  // 预解析每行 fields 并缓存，筛选/渲染零重复 parse
     resetArchWhite();  // 原始数据/档案变了，重建门店档案白名单
     // 分析快照表可能未建，单独容错，不影响其他模块
@@ -723,6 +792,7 @@ async function loadAll(){
       const sc=await api('wy_score_detail?select=store_id,store_name,city,comp_score,taste_score,taste_detail,pack_score,pack_detail,rebate_score,rebate_rate,food_score,msg_score,msg_rate,svc_score');
       if(seq!==loadAllSeq)return;
       scoreData=sc.map(r=>[r.store_id,r.store_name,r.city,r.comp_score,r.taste_score,r.taste_detail,r.pack_score,r.pack_detail,r.rebate_score,r.rebate_rate,r.food_score,r.msg_score,r.msg_rate,r.svc_score]);
+      if(curGrp==='二组'&&ALLOW_SG_IDS.size)scoreData=scoreData.filter(r=>ALLOW_SG_IDS.has(String(r[0]).trim()));
     }catch(e){/* 表未建：用内置快照 */}
     // 美团评分明细表：云端有则用云端，否则用内置快照（表未建也不影响功能）
     mtScoreData=[];
@@ -730,6 +800,7 @@ async function loadAll(){
       const ms=await api('wy_mt_score?select=store_id,store_name,city,comp_score,quality_score,service_score,taste_score,pack_score,rebate_score,rebate_rate,food_score,food_rate,msg_score,msg_rate,svc_score,svc_rate,old_score,review_cnt');
       if(seq!==loadAllSeq)return;
       mtScoreData=ms.map(r=>[r.store_id,r.store_name,r.city,r.comp_score,r.quality_score,r.service_score,r.taste_score,r.pack_score,r.rebate_score,r.rebate_rate,r.food_score,r.food_rate,r.msg_score,r.msg_rate,r.svc_score,r.svc_rate,r.old_score,r.review_cnt]);
+      if(curGrp==='二组'&&ALLOW_MT_IDS.size)mtScoreData=mtScoreData.filter(r=>ALLOW_MT_IDS.has(String(r[0]).trim()));
     }catch(e){/* 表未建：用内置快照 */}
     resetScoreOvrIdx();  // 评分表数据变了，重建门店匹配索引
     loadRawMeta();
@@ -756,11 +827,13 @@ async function refreshActionsTodos(){
   }catch(e){if(seq===refreshSeq)toast('刷新失败：'+e.message.slice(0,60))}
 }
 function subscribe(){
-  ['wy_actions','wy_todos','wy_stores','wy_raw_data','wy_board_data','wy_diag_status'].forEach(t=>{
-    sb.channel('ch-'+t).on('postgres_changes',{event:'*',schema:'public',table:t},()=>{
+  try{sb.removeAllChannels()}catch(e){}
+  ['actions','todos','stores','raw_data','board_data','diag_status'].forEach(x=>{
+    const t=PFX+x;
+    sb.channel('ch-'+curGrp+'-'+x).on('postgres_changes',{event:'*',schema:'public',table:t},()=>{
       if(bulkBusy)return;  // 批量删除/导入期间跳过，结束后统一刷新一次
       const silent=Date.now()<selfWriteUntil;
-      if(t==='wy_diag_status'){loadDiagStatus();if(!silent)toast('诊断状态已同步');return}  // 状态表轻量刷新
+      if(x==='diag_status'){loadDiagStatus();if(!silent)toast('诊断状态已同步');return}  // 状态表轻量刷新
       // 自己写的操作(静默期)：动作/待办变化只轻量刷新，不重拉 rawData/看板/诊断
       if(silent){
         if(t==='wy_actions'||t==='wy_todos')refreshActionsTodos();
@@ -778,8 +851,8 @@ function visible(s){const m=myStores();return !m||m.has(s)}
 // ===== 关注门店（按商户ID批量导入的白名单）+ 省份/城市筛选 =====
 // 关注名单存本地：这是「自己想看的商户」，不写云端、不影响同事
 let focusCfg={ids:[],names:[],updated:''};
-try{focusCfg=JSON.parse(localStorage.getItem('wy_focus_stores')||'{"ids":[],"names":[],"updated":""}')}catch(e){}
-function saveFocusCfg(){try{localStorage.setItem('wy_focus_stores',JSON.stringify(focusCfg))}catch(e){}}
+try{focusCfg=JSON.parse(localStorage.getItem(PFX+'focus_stores')||'{"ids":[],"names":[],"updated":""}')}catch(e){}
+function saveFocusCfg(){try{localStorage.setItem(PFX+'focus_stores',JSON.stringify(focusCfg))}catch(e){}}
 // 返回归一化门店名集合；空表示不筛选（看全部）
 function focusNames(){return focusCfg.names&&focusCfg.names.length?new Set(focusCfg.names.map(n=>normStore(n))):null}
 function focusMatch(storeName){const f=focusNames();return !f||f.has(normStore(storeName))}
@@ -938,7 +1011,7 @@ async function bulkDelete(kind){
 // 每条历史 = {label, ts, undo:[{table,op,data}], redo:[{table,op,data}]}
 // op: insert(带完整行,含id) / delete(按id) / patch({id,fields})
 let undoStack=[],redoStack=[];
-const UNDO_KEY='wy_undo_stack',REDO_KEY='wy_redo_stack',UNDO_MAX=50;
+let UNDO_KEY=PFX+'undo_stack',REDO_KEY=PFX+'redo_stack';const UNDO_MAX=50;
 function loadUndoStack(){
   try{undoStack=JSON.parse(localStorage.getItem(UNDO_KEY)||'[]');redoStack=JSON.parse(localStorage.getItem(REDO_KEY)||'[]')}catch(e){undoStack=[];redoStack=[]}
   updateUndoUI();
@@ -995,15 +1068,35 @@ document.addEventListener('keydown',e=>{
 loadUndoStack();
 
 // ===== 数据看板（数据源驱动：自己算全部监控指标 + 日周月环比 + 归因） =====
+// ===== 二组负责门店白名单（23美团+23闪购；一组为空=不过滤）=====
+const ALLOW_MT_IDS=new Set([
+  '33890232','32269742','29321406','19773591','32269736','33428096','26774201',
+  '18830227','34690144','34272699','32778354','34714672','28535580','27764572',
+  '27582921','32904770','28940698','21792871','30060285','34942665','30986254',
+  '34425626','30401809'
+]);
+const ALLOW_SG_IDS=new Set([
+  '1123371793','1163826094','1211950509','1284349939','1290019199','1297605123',
+  '1310952865','1316274840','1327940506','1327940509','1327971478','1328016561',
+  '1328018641','1349291305','1349355972','1349394969','1358924974','1358925151',
+  '1367124833','526199732','528705991','531717091','535386358'
+]);
+function allowIdSet(plat){return curGrp==='二组'?(plat==='美团'?ALLOW_MT_IDS:ALLOW_SG_IDS):new Set()}
+function rowStoreId(r){
+  const f=rowFields(r);
+  return String(f['门店id']||f['门店编号']||f['门店ID']||f['店铺ID']||'').trim();
+}
+function inAllowList(r){const s=allowIdSet(r.platform);return !s.size||s.has(rowStoreId(r))}
+
 let rawData=[], curPlat='美团', selDates=new Set(), selStores=new Set(), boardSnap={};
 // ===== 淘宝闪购评分明细（全店快照，独立于每日原始数据）=====
 const SCORE_BUILTIN=[["527736232","芋圆壹号(福鼎一中店)","宁德",4.3,3.5,"0,0,0,0,0",3.5,"0,0,0,0,0",4.4,0.288,5.0,5.0,1.0,5.0],["530170596","芋圆壹号(兰溪胡家街店)","金华",4.6,5.0,"0,0,0,0,9",5.0,"0,0,0,0,9",3.8,0.164,5.0,3.7,0.813,5.0],["537900910","芋圆壹号(尤溪店)","三明",4.6,4.8,"0,0,1,3,20",4.9,"0,0,0,3,21",4.0,0.207,5.0,5.0,1.0,3.6],["545445844","芋圆壹号(南安梅山店)","泉州",4.7,4.9,"0,0,0,2,14",4.9,"0,0,0,2,14",4.1,0.195,5.0,3.8,0.837,5.0],["546061125","芋圆壹号(福清龙田店)","福州",4.6,4.9,"0,0,0,1,11",4.9,"0,0,0,1,11",4.5,0.233,5.0,3.7,0.84,3.5],["1122222255","芋圆壹号(鹿城时代店)","温州",4.6,4.9,"0,0,1,0,33",5.0,"0,0,0,1,33",3.6,0.149,5.0,4.3,0.98,5.0],["1164143380","芋圆壹号(福鼎宛亭路店)","宁德",4.9,5.0,"0,0,0,0,2",5.0,"0,0,0,0,2",4.3,0.227,5.0,5.0,1.0,5.0],["1175054988","芋圆壹号(万盛南街店)","金华",4.3,5.0,"0,0,0,0,15",5.0,"0,0,0,0,15",4.0,0.182,3.5,4.0,0.903,3.6],["1178229732","芋圆壹号(厦门华大店)","厦门",4.8,4.9,"0,1,2,7,189",4.9,"0,1,1,7,190",4.4,0.203,5.0,4.1,0.913,5.0],["1262786456","芋圆壹号(东阳夜市店)","金华",4.7,5.0,"0,0,0,0,16",5.0,"0,0,0,0,16",4.1,0.189,5.0,3.8,0.897,5.0],["1282769742","芋圆壹号(东阳南马店)","金华",4.8,5.0,"0,0,0,0,14",5.0,"0,0,0,0,14",4.4,0.22,5.0,3.8,0.842,5.0],["1289240103","芋圆壹号(霞浦方圆荟店)","宁德",4.7,5.0,"0,0,0,0,6",5.0,"0,0,0,0,6",3.7,0.143,5.0,5.0,1.0,5.0],["1295771139","芋圆壹号(东阳六石店)","金华",4.3,4.0,"2,1,0,3,8",4.3,"1,0,1,4,8",3.8,0.156,5.0,5.0,1.0,3.6],["1308225521","芋圆壹号(泉州华大店)","泉州",4.9,5.0,"0,0,0,0,277",5.0,"0,0,0,0,277",4.3,0.212,5.0,5.0,1.0,5.0],["1318044536","芋圆壹号(仓山学生街店)","福州",4.2,4.8,"1,0,1,3,34",4.8,"1,0,0,5,33",3.6,0.173,3.5,5.0,1.0,3.6],["1327948851","芋圆壹号(首占学生街店)","福州",4.5,4.8,"0,0,0,1,4",4.6,"0,0,0,2,3",3.7,0.141,5.0,3.6,0.741,5.0],["1327973969","芋圆壹号(长安街店)","泉州",4.5,4.8,"0,0,0,3,14",4.9,"0,0,0,1,16",3.9,0.172,5.0,3.9,0.87,3.6],["1328037540","芋圆壹号(建发悦城店)","南平",4.6,4.8,"0,0,0,7,37",4.9,"0,0,0,6,38",3.8,0.159,5.0,3.7,0.824,5.0],["1332563437","芋圆壹号(岐安福大店)","福州",4.6,4.9,"0,0,2,6,73",4.9,"0,0,2,6,73",4.1,0.189,5.0,4.0,0.923,3.7],["1335609891","芋圆壹号(延平大学城店)","南平",4.5,4.9,"0,0,0,1,12",4.9,"0,0,0,1,12",3.6,0.174,5.0,5.0,1.0,3.5],["1349244776","芋圆壹号(马尾店)","福州",4.7,5.0,"0,0,0,0,33",5.0,"0,0,0,0,33",4.2,0.199,5.0,3.9,0.875,5.0],["1349684628","芋圆壹号(里洋口店)","宁德",4.5,4.5,"0,0,1,2,5",4.5,"0,0,1,2,5",3.6,0.087,5.0,5.0,1.0,5.0],["1353991149","芋圆壹号(泉州德化店)","泉州",4.6,4.8,"1,0,0,6,48",4.8,"1,0,0,6,48",4.1,0.195,5.0,4.0,0.924,5.0],["1356564851","芋圆壹号(闽侯青口店)","福州",4.8,4.8,"0,0,0,15,47",4.8,"0,0,0,15,47",4.7,0.25,5.0,4.2,0.962,5.0],["1358361016","芋圆壹号(福州世纪金源店)","福州",4.8,4.8,"0,0,3,0,32",4.9,"0,0,1,2,32",4.1,0.196,5.0,5.0,1.0,5.0],["1362275423","芋圆壹号(万家广场店)","福州",4.5,4.9,"0,0,1,9,98",4.9,"0,0,3,9,96",4.4,0.216,3.5,4.2,0.947,5.0],["1366944623","芋圆壹号(成龙步行街店)","福州",4.8,5.0,"0,0,0,0,73",5.0,"0,0,0,0,73",4.3,0.147,5.0,4.3,0.975,5.0],["2081836576","芋圆壹号(五马街店)","温州",4.3,4.9,"0,0,0,4,36",4.9,"0,0,0,4,36",3.7,0.164,3.5,4.3,0.976,5.0]];
 let scoreData=[];  // 云端 wy_score_detail 覆盖内置数据后：[store_id,store_name,city,comp,taste,taste_d,pack,pack_d,rebate_s,rebate,food_s,msg_s,msg,svc_s]
-function scoreRows(){return scoreData.length?scoreData:SCORE_BUILTIN}
+function scoreRows(){return scoreData.length?scoreData:(curGrp==='一组'?SCORE_BUILTIN:[])}
 // ===== 美团新评分体系明细（全店快照，独立于每日原始数据）=====
 const MT_SCORE_BUILTIN=[["30713664.0","芋圆壹号（泉州华大店）","泉州",4,3.8,4.6,4.3,4.7,3.1,0.1666,3.5,23.86,4.2,0.9285,5,0,14],["21804725.0","芋圆壹号（太平坊店）","丽水",4.7,4.5,5,5,5,3.3,0.1681,5,0,5,1,5,0,8],["28535580.0","芋圆壹号(宁波财经学院店)","宁波",4.2,4.2,4.1,4.9,4.9,3.4,0.1793,3.8,13.35,3.2,0.6279,5,0,172],["18018424.0","芋圆壹号（金华浙师大店）","金华",4.5,4.6,4,4.8,4.8,3.9,0.2171,5,0,4.4,0.9545,3.6,16.75,39],["33428323.0","芋圆壹号（首占学生街店）","福州",4.5,4.6,4,4.5,4.5,4.5,0.2448,5,0,3.1,0.3846,5,0,6],["33240430.0","芋圆壹号(海州板浦店)","连云港",4.5,4.6,4,5,5,3.4,0.1666,5,0,3.1,0.3333,5,0,9],["34110335.0","芋圆壹号(泉州德化店)","泉州",4.4,4.4,4.5,4.8,4.8,3,0.1111,5,0,4,null,5,0,6],["25077989.0","芋圆壹号（乐清北白象店）","温州",4.1,4.3,3.2,4.4,4.4,3.5,0.1901,5,0,3.1,0.5,3.3,32.15,15],["29339173.0","芋圆壹号(龙泉龙渊店)","丽水",4.5,4.5,4.4,5,5,3,0.1004,5,0,3.9,0.8571,5,0,9],["30061116.0","芋圆壹号（永嘉桥下店）","温州",4.5,4.5,4.2,5,5,3,0.0869,5,0,3.5,0.6666,5,0,2],["19773591.0","芋圆壹号（宁大步行街店）","宁波",4.5,4.4,4.5,4.8,4.8,4.3,0.2216,3.7,13.71,4.1,0.9148,5,0,113],["33121653.0","芋圆壹号（路桥金清店）","台州",4.6,4.5,5,4.8,4.6,3.5,0.1957,5,0,5,1,5,0,8],["23647943.0","芋圆壹号（永嘉乌牛店）","温州",4.6,4.7,4,5,5,4,0.225,5,0,3,0.25,5,0,10],["33428096.0","芋圆壹号（世纪金源店）","宁波",4.2,4.2,4.1,4.4,4.5,3,0.1287,5,0,3.2,0.5882,5,0,48],["18830227.0","芋圆壹号（上林坊店）","宁波",4.6,4.4,5,4.8,4.8,3.2,0.1632,5,0,5,1,5,0,30],["27186705.0","芋圆壹号（东阳夜市店）","金华",4.6,4.6,4.5,4.9,4.9,3.6,0.1937,5,0,4,0.8947,5,0,82],["30582821.0","芋圆壹号（乐清翁垟店）","温州",4.6,4.6,4.3,5,5,3.8,0.2126,5,0,3.6,0.7,5,0,8],["27709199.0","芋圆壹号（永嘉桥头店）","温州",4.6,4.6,4.2,4.9,4.9,3.7,0.2061,5,0,3.5,0.6666,5,0,13],["18498149.0","芋圆壹号（金乡店）","温州",4.4,4.5,4,5,5,3.2,0.1604,5,0,3,0,5,0,2],["34748576.0","芋圆壹号（南安梅山店）","泉州",4.5,4.5,4,5,4.7,3.4,0.1769,5,0,3.1,0.5,5,0,4],["33300099.0","芋圆壹号(金博大店)","商丘",3.7,3.6,3.7,4,4.2,3.4,0.147,3.1,29.85,4,0.8,3.4,53.73,15],["32985992.0","芋圆壹号(建发悦城店)","南平",4.5,4.4,4.6,4.5,4.5,3.7,0.2045,5,0,4.2,0.909,5,0,13],["28531705.0","芋圆壹号（兰溪胡家街店）","金华",4.3,4.5,3.3,4.9,4.9,3.5,0.1901,5,0,3.7,0.8333,3,46.88,29],["18297445.0","芋圆壹号（洞头店）","温州",4.5,4.5,4.2,4.7,4.7,3.6,0.1974,5,0,3.4,0.6428,5,0,4],["34963052.0","芋圆壹号（成龙步行街店）","福州",4.6,4.6,4.3,4.9,4.9,3.9,0.2085,5,0,3.7,0.8181,5,0,54],["33681281.0","芋圆壹号（长安街店）","泉州",4.5,4.5,4.1,4.9,4.6,3.5,0.2136,5,0,3.3,0.6666,5,0,11],["18825573.0","芋圆壹号(松阳古市店)","丽水",null,null,null,null,null,3,0,5,0,4,null,5,0,0],["34689940.0","芋圆壹号(缙云壶镇店)","丽水",3.9,3.9,4,4.5,4.5,3.3,0.1696,3.3,43.47,3,0.2222,5,0,21],["30453067.0","芋圆壹号（厦门华大店）","厦门",4.6,4.6,4.4,4.9,4.9,3.8,0.186,5,0,3.9,0.85,5,0,75],["16032299.0","芋圆壹号（新安夜市店）","台州",4.6,4.4,5,4.8,4.8,3.1,0.1433,5,0,5,1,5,0,39],["30448195.0","芋圆壹号（五马街店）","温州",4.5,4.4,4.5,4.8,4.9,3.2,0.1436,5,0,4.1,0.8,5,0,32],["27475702.0","芋圆壹号（丽水水阁店）","丽水",4.5,4.6,4,4.8,4.8,3.8,0.2024,5,0,3,0.5,5,0,29],["25165591.0","芋圆壹号（龙湾吾悦店）","温州",4.4,4.3,4.7,4.7,4.7,3,0.1122,5,0,4.4,0.9166,5,0,35],["29324885.0","芋圆壹号（芋圆·水果捞·箬横店台州温岭箬横人民西路北店）","台州",4.7,4.7,4.5,4.6,4.9,4.5,0.2634,5,0,4.1,0.9,5,0,15],["17629577.0","芋圆壹号（财富广场店）","温州",4.5,4.5,4.5,4.9,4.9,3.2,0.1532,5,0,4.1,0.8,5,0,12],["30889534.0","芋圆壹号（首府广场店）","台州",4.3,4.2,4.3,4.3,4.3,3.4,0.1604,5,0,3.7,0.75,5,0,10],["26752452.0","芋圆壹号（瓯海塘下店）","温州",4.7,4.6,5,4.5,4.5,4.5,0.2558,5,0,5,1,5,0,7],["27582921.0","芋圆壹号（北仑宁职院店）","宁波",4.4,4.4,4.2,4.8,4.9,3.3,0.169,5,0,3.5,0.7272,5,0,41],["28132050.0","芋圆壹号（苍南银泰店）","温州",4.5,4.4,4.6,4.9,5,3,0.0945,5,0,4.2,0.8333,5,0,13],["34426167.0","芋圆壹号(闽侯青口店)","福州",4.6,4.5,5,4.8,5,3.3,0.1627,5,0,5,1,5,0,16],["27762398.0","芋圆壹号（水头太平洋店）","温州",4.6,4.5,5,5,5,3,0.0877,5,0,5,1,5,0,10],["33301046.0","芋圆壹号(黄岩新前店)","台州",4.2,4.1,4.3,4.7,4.9,3.5,0.1962,3.4,22.4,3.7,0.75,5,0,12],["34714672.0","芋圆壹号(九江永修店)","九江",4.1,4.1,4,4,4.6,3.2,0.1543,5,0,3,null,5,0,5],["26144941.0","芋圆壹号（未来one店）","温州",4.4,4.3,4.6,4.6,4.7,3.2,0.1515,5,0,4.3,0.875,5,0,18],["32238732.0","芋圆壹号（温岭新河店）","台州",4.6,4.6,4.2,4.9,4.9,3.7,0.206,5,0,3.5,0.6666,5,0,13],["19191634.0","芋圆壹号（永嘉瓯北店）","温州",4.5,4.5,4.5,5,5,3.1,0.1375,5,0,4.1,0.8,5,0,17],["32904770.0","芋圆壹号（观海卫店）","宁波",4.6,4.5,5,4.8,4.8,3.6,0.19,5,0,5,1,5,0,20],["34690144.0","芋圆壹号(瑞昌联盛店)","九江",4.6,4.4,5,4.8,4.8,3,0.1242,5,0,5,1,5,0,8],["18426920.0","芋圆壹号（青田涌金街店）","丽水",4.4,4.5,4,4.9,4.9,3.2,0.1661,5,0,3,0.1111,5,0,25],["9348827.0","芋圆壹号（瑞安吾悦店）","温州",4.6,4.4,4.8,4.6,4.8,3.5,0.1888,5,0,4.6,0.9411,5,0,36],["18834467.0","芋圆壹号（福鼎环岛店）","宁德",null,null,null,null,null,3.2,0.1594,5,0,5,1,5,0,0],["25064129.0","芋圆壹号（瑞安仙降店）","温州",4.7,4.5,5,4.8,4.8,3.6,0.1978,5,0,5,1,5,0,24],["28730507.0","芋圆壹号（大悦城店）","绍兴",4.5,4.5,4.4,4.9,4.9,3.4,0.1741,5,0,3.9,0.8863,5,0,334],["28036283.0","芋圆壹号（丽水遂昌店）","丽水",4.6,4.4,5,4.9,4.9,3,0.1196,5,0,5,1,5,0,16],["28430513.0","芋圆壹号（莲都银泰店）","丽水",4.4,4.4,4.1,4.8,4.9,3.1,0.1423,5,0,3.3,0.6428,5,0,102],["32778354.0","芋圆壹号（东华时代店）","上饶",4.3,4.3,4,4.2,4.4,3.9,0.1875,5,0,3,0,5,0,7],["24418802.0","芋圆壹号（乐清虹桥店）","温州",4.6,4.4,5,4.9,4.9,3,0.1298,5,0,5,1,5,0,44],["27518399.0","芋圆壹号(东阳南马店)","金华",4.4,4.5,4.1,4.6,4.6,3.7,0.204,5,0,3.3,0.6666,5,0,6],["28730514.0","芋圆壹号（大理大学店）","大理白族自治州",4.7,4.6,4.8,4.9,4.9,3.9,0.1653,5,0,4.6,0.95,5,0,41],["20918555.0","芋圆壹号（潘桥店）","温州",4.3,4.2,4.6,4.9,4.9,3.2,0.1556,3.8,23.31,4.2,0.8333,5,0,62],["28730513.0","芋圆壹号（大荆店）","温州",4.6,4.6,4.5,5,5,3.6,0.2,5,0,4,null,5,0,6],["34426186.0","芋圆壹号(玉环坎门振兴路店)","台州",4.2,4.1,4.3,4,4.6,3.4,0.1826,5,0,3.6,0.7142,5,0,5],["31716734.0","芋圆壹号（乐清中金汇店）","温州",3.8,3.7,3.8,3.7,4,3.1,0.1401,4.3,13.69,3.6,0.6842,4.1,13.7,25],["13062024.0","芋圆壹号（温商店）","温州",4.7,4.6,5,4.3,4.3,4.9,0.3372,5,0,5,1,5,0,6],["24274155.0","芋圆壹号（瑞安马屿店）","温州",4.6,4.5,5,5,4.6,3.2,0.1578,5,0,5,1,5,0,3],["17838147.0","芋圆壹号（新悦广场店）","温州",4.6,4.6,4.4,4.8,4.9,3.6,0.2009,5,0,3.8,0.75,5,0,38],["27397047.0","芋圆壹号（美美广场店）","温州",4.3,4.2,4.2,4.5,4.6,3,0.1242,5,0,3.5,0.6666,5,0,13],["26774201.0","芋圆壹号（奉化万达金街店）","宁波",4.4,4.4,4.4,4.7,4.7,3.2,0.1624,5,0,3.8,0.8571,5,0,24],["28940698.0","芋圆壹号（万年步行街店）","上饶",4.5,4.6,4,5,5,3.4,0.159,5,0,3.1,0.3333,5,0,9],["33890545.0","芋圆壹号(遂昌云峰店)","丽水",null,null,null,3.3,4.6,4.5,0.2647,3,65.78,3.1,0.5384,5,0,3],["31429065.0","芋圆壹号（糖水·水果捞·尤溪店）","三明",4.4,4.4,4.1,4.8,4.7,3.1,0.116,5,0,3.2,0.6363,5,0,14],["28940962.0","芋圆壹号（温岭大溪店）","台州",3.9,3.8,4.2,4.3,4.4,3.5,0.1921,3,65.1,3.5,0.6666,5,0,17],["29091248.0","芋圆壹号（丽水云和店）","丽水",4.3,4.1,5,4.2,4.2,3,0.0491,5,0,5,1,5,0,5],["26639248.0","芋圆壹号（昆阳百悦店）","温州",4.6,4.5,4.7,5,5,3.2,0.1576,5,0,4.4,0.9,5,0,24],["33850593.0","芋圆壹号(马尾君竹路店)","福州",4.6,4.4,5,4.5,4.7,3.6,0.1891,5,0,5,1,5,0,12],["24595570.0","芋圆壹号（乐清柳市店）","温州",4.3,4.2,4.6,4.3,4.5,3.1,0.1442,5,0,4.2,0.8333,5,0,26],["35209745.0","芋圆壹号（南昌师大店）","南昌",4.6,4.5,5,5,5,3.1,0.1121,5,0,5,1,5,0,8],["34589423.0","芋圆壹号（万家广场店）","福州",4.4,4.6,3.4,4.8,4.8,3.8,0.2244,5,0,3.2,0.5714,3.7,16.15,45],["26734488.0","芋圆壹号（东阳画水店）","金华",4.6,4.5,5,5,5,3,0.1333,5,0,5,1,5,0,2],["32774860.0","芋圆壹号（昆山千灯店）","苏州",4.2,4.2,4,4.6,4.8,3.9,0.1948,3.7,13.62,3,0.3571,5,0,33],["16977913.0","芋圆壹号（下沙宝龙店）","杭州",4.4,4.2,5,4.8,4.8,3.9,0.1849,3.3,23.89,5,1,5,0,142],["29321406.0","芋圆壹号（胜利街店）","上饶",4.5,4.7,3.6,4.9,4.9,4.1,0.2028,5,0,4.1,0.875,3.2,50,28],["27828620.0","芋圆壹号（三湘广场店）","上海",4.7,4.5,5,4.8,4.9,3.5,0.1748,5,0,5,1,5,0,30],["27562388.0","芋圆壹号（泰顺青草湾店）","温州",4.7,4.6,5,4.9,4.9,3.7,0.2015,5,0,5,1,5,0,45],["24750969.0","芋圆壹号（苍南公园山店）","温州",4.4,4.4,4.4,4.8,4.9,3.1,0.1477,5,0,3.8,0.75,5,0,11],["34669798.0","芋圆壹号（保山吾悦广场店）","保山",4.5,4.5,4.5,4.8,4.8,3.5,0.1611,5,0,4,0.7857,5,0,13],["33941744.0","芋圆壹号(义乌廿三里店)","金华",4.5,4.3,5,4.6,4.6,3.2,0.1598,5,0,5,1,5,0,23],["28114057.0","芋圆壹号（霞浦方圆荟店）","宁德",4.6,4.5,5,4.8,4.8,3.3,0.1772,5,0,5,1,5,0,14],["29742512.0","芋圆壹号（领悦广场店）","台州",4.5,4.4,4.5,4.7,4.8,3.3,0.1751,5,0,4.1,0.8947,5,0,18],["34425626.0","芋圆壹号(共青城店)","九江",4.5,4.5,4.1,4.5,4.5,4.2,0.2112,5,0,3.3,0.6428,5,0,15],["33844234.0","芋圆壹号(金华金东店)","金华",4.3,4.3,4.1,4.6,4.6,3,0.1365,5,0,3.3,0.6363,5,0,10],["21383257.0","芋圆壹号（衢州南街店）","衢州",4.2,4.1,4.6,4.8,4.8,3.5,0.1681,3.3,16.18,4.3,0.923,5,0,38],["18197229.0","芋圆壹号（柯桥万达店）","绍兴",4.5,4.3,5,4.9,4.9,3.3,0.162,4.1,8.25,5,1,5,0,463],["34876948.0","芋圆壹号(青田温溪店)","丽水",4.6,4.5,5,4.4,4.7,4.2,0.229,5,0,5,1,5,0,20],["32269736.0","芋圆壹号（西子国际店）","宁波",4.7,4.6,5,4.9,5,3.6,0.1904,5,0,5,1,5,0,10],["35192819.0","芋圆壹号（衢州振兴中路店）","衢州",4.6,4.6,4.5,4.9,4.9,3.6,0.181,5,0,4.1,0.8918,5,0,75],["12028629.0","芋圆壹号（新桥店）","温州",4.4,4.3,4.6,4.8,4.8,3.4,0.1784,4.4,11.42,4.2,0.85,5,0,47],["25123475.0","芋圆壹号（瑞安飞云店）","温州",null,null,null,null,null,3,0.0357,5,0,4,null,5,0,0],["32269742.0","芋圆壹号（西店店）","宁波",4.3,4.2,4.3,4,4,4,0.2158,5,0,3.6,0.7777,5,0,5],["30678470.0","芋圆壹号（糖水·水果捞·仓山学生街店）","福州",4.3,4.4,3.6,4.8,4.8,3.1,0.1358,5,0,4.3,0.9333,3,72.12,26],["7761056.0","芋圆壹号（创荣店）","温州",4.4,4.6,3.7,4.8,4.8,3.8,0.214,5,0,3.6,0.6857,3.8,16.86,137],["28415327.0","芋圆壹号（义乌青口夜市店）","金华",4.5,4.5,4.1,4.9,4.9,3.3,0.1757,5,0,3.3,0.6666,5,0,13],["10880085.0","芋圆壹号（塘下店）","温州",4.4,4.5,4,4.8,4.9,3.3,0.1745,5,0,3,0.0769,5,0,53],["27168335.0","芋圆壹号（福鼎一中店）","宁德",null,null,null,null,null,3,0.1263,5,0,5,1,5,0,0],["33890232.0","芋圆壹号(宁波姜山店)","宁波",4.5,4.3,5,4.5,4.7,3.2,0.1518,5,0,5,1,5,0,13],["34714549.0","芋圆壹号(福清龙田店)","福州",4.5,4.5,4.5,5,5,3.1,0.1428,5,0,4,null,5,0,2],["34942665.0","芋圆壹号（九江德安店）","九江",3.9,4,3.3,4.8,4.7,3.4,0.1685,3.1,23.95,3.2,0.5925,3.4,29.94,34],["27764572.0","芋圆壹号（江西上饶吾悦店）","上饶",4.6,4.4,5,4.6,4.6,3.5,0.1632,5,0,5,1,5,0,31],["30060285.0","芋圆壹号（余姚万达店）","宁波",4.5,4.4,4.6,4.7,4.8,3.4,0.1754,5,0,4.3,0.9375,5,0,30],["28838124.0","芋圆壹号（芋圆·水果捞·大田店）","台州",4.7,4.5,5,4.8,4.9,3.6,0.2,5,0,5,1,5,0,33],["20682349.0","芋圆壹号（丽水七子楼店）","丽水",4.6,4.4,5,4.8,4.8,3.1,0.1472,5,0,5,1,5,0,104],["34581944.0","芋圆壹号（福州世纪金源店）","福州",4.4,4.4,4.1,4.5,4.7,3.4,0.1766,5,0,3.3,0.6666,5,0,9],["30986254.0","芋圆壹号(横峰解放路店)","上饶",4.5,4.3,5,4.5,4.5,3.4,0.153,5,0,5,1,5,0,12],["34272699.0","芋圆壹号(宁理坊店)","宁波",4.6,4.4,5,4.6,4.9,3.5,0.1664,5,0,5,1,5,0,20],["19458243.0","芋圆壹号（万盛南街店）","金华",4.4,4.4,4.2,4.8,4.8,3.3,0.1757,5,0,3.4,0.7142,5,0,131],["21792871.0","芋圆壹号（天一广场店）","宁波",4.3,4.2,4.4,4.8,4.8,3.3,0.1691,4.1,8.52,3.8,0.8571,5,0,87],["14519835.0","芋圆壹号（瞿溪店）","温州",4.6,4.5,5,4.5,4.7,4,0.223,5,0,5,1,5,0,7],["15202311.0","芋圆壹号（万潮店）","温州",4.5,4.5,4.1,4.8,4.8,3.6,0.1925,5,0,3.3,0.6,5,0,8],["31741975.0","芋圆壹号(泉屋百货店)","苏州",null,null,null,3.6,4.3,3,null,4,null,4,null,4,null,3],["15891461.0","芋圆壹号（温州鹿城时代广场店）","温州",4.5,4.4,4.7,4.9,4.9,3,0.1273,5,0,4.5,0.923,5,0,36],["27255633.0","芋圆壹号（龙霞路店）","温州",4.4,4.3,4.7,4.7,4.7,3.1,0.1338,5,0,4.4,0.9,5,0,17],["29426674.0","芋圆壹号（鄞州振兴路店）","宁波",4.2,4.2,4,4.9,5,3,null,4,null,4,null,4,null,21],["25082423.0","芋圆壹号（龙湾寺前街店）","温州",4.4,4.4,4.1,4.8,4.9,3.2,0.16,5,0,4.4,0.9047,3.9,16.13,72],["27373103.0","芋圆壹号（黄岩吾悦店）","台州",4.6,4.4,5,4.8,4.8,3.2,0.1586,5,0,5,1,5,0,43],["17799386.0","芋圆壹号（衢州吾悦店）","衢州",4.5,4.5,4.1,5,5,3.3,0.1506,5,0,3.2,0.5,5,0,22],["14346466.0","芋圆壹号（鳌江商业城店）","温州",4.1,4.1,4,4,4.3,3.3,0.1775,5,0,3,0.25,5,0,13],["14218472.0","芋圆壹号(椒江平桥店)","台州",4.5,4.5,4.6,4.8,4.8,3.3,0.1795,5,0,4.3,0.9333,5,0,74],["34581726.0","芋圆壹号（苍南钱库店）","温州",null,null,null,null,null,3,0.1111,5,0,5,1,5,0,0],["34564051.0","芋圆壹号(昆山花桥店)","苏州",4.5,4.5,4.6,4.8,4.8,3.4,0.1655,5,0,4.2,0.9,5,0,33],["24423032.0","芋圆壹号（鹿城时尚港店）","温州",4.5,4.5,4.4,4.9,4.9,3.4,0.1825,5,0,3.8,0.75,5,0,20],["30401809.0","芋圆壹号(铅山天街店)","上饶",4.3,4.2,4.4,4.4,4.4,3.2,0.1367,5,0,3.9,0.8,5,0,9],["29092873.0","芋圆壹号(东阳六石店)","金华",4.3,4.3,4.4,4,4,4.2,0.2352,5,0,3.8,0.8421,5,0,11],["33692099.0","芋圆壹号(里洋口店)","宁德",null,null,null,null,null,4.9,0.4,5,0,4,null,5,0,0],["32782833.0","芋圆壹号（延平大学城店）","南平",4.6,4.5,5,5,5,3.1,0.0714,5,0,5,1,5,0,6],["33603525.0","芋圆壹号（岐安福大店）","福州",4.5,4.6,4.2,4.9,5,3.5,0.1962,5,0,3.5,0.75,5,0,27],["34714836.0","芋圆壹号(灵溪江湾店)","温州",4.4,4.4,4.2,4.8,4.8,3,0.0555,5,0,3.5,0.6666,5,0,24],["28373557.0","芋圆壹号（文成店）","温州",4.6,4.5,4.5,5,5,3.2,0.1632,5,0,4.1,0.8,5,0,3],["26304588.0","芋圆壹号（黄龙店）","温州",4.6,4.5,4.6,4.9,5,3.4,0.1827,5,0,4.2,0.8666,5,0,11]];
 let mtScoreData=[];  // 云端 wy_mt_score 覆盖内置数据后，字段同 MT_SCORE_BUILTIN
-function mtScoreRows(){return mtScoreData.length?mtScoreData:MT_SCORE_BUILTIN}
+function mtScoreRows(){return mtScoreData.length?mtScoreData:(curGrp==='一组'?MT_SCORE_BUILTIN:[])}
 let mtTarget=4.5;  // 美团提升计划自定义目标分（默认4.5）
 // ===== 评分新体系覆盖（看板显示值）=====
 // 口径：看板当前查看区间到达原始数据最新日时，评分「显示值」取新评分体系表的快照；
@@ -1326,8 +1419,8 @@ document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.dp
 // ===== 按周选择日历（hover高亮整周，点击选周一~周日） =====
 let weekCalState={y:0,m:0};
 let autoPeriodOnWeek=false;
-try{autoPeriodOnWeek=localStorage.getItem('wy_auto_period_week')==='1'}catch(e){}
-function toggleAutoPeriod(on){autoPeriodOnWeek=on;try{localStorage.setItem('wy_auto_period_week',on?'1':'0')}catch(e){}}
+try{autoPeriodOnWeek=localStorage.getItem(PFX+'auto_period_week')==='1'}catch(e){}
+function toggleAutoPeriod(on){autoPeriodOnWeek=on;try{localStorage.setItem(PFX+'auto_period_week',on?'1':'0')}catch(e){}}
 // 选了整周时，若开关打开则自动切周环比；否则保持现状
 function maybeAutoPeriod(){
   if(autoPeriodOnWeek&&$('fPeriod'))$('fPeriod').value='周';
@@ -1529,7 +1622,7 @@ async function renameStoreEverywhere(plat,oldName,newName){
     {t:'wy_raw_data',where:`platform=eq.${plat}&store_name=eq.${encodeURIComponent(oldName)}`},
     {t:'wy_actions',where:`platform=eq.${plat}&store_name=eq.${encodeURIComponent(oldName)}`},
     {t:'wy_todos',where:`store_name=eq.${encodeURIComponent(oldName)}`},              // todo无platform列，按店名
-    {t:'wy_diag_status',where:`platform=eq.${plat}&store_name=eq.${encodeURIComponent(oldName)}`},
+    {t:PFX+'diag_status',where:`platform=eq.${plat}&store_name=eq.${encodeURIComponent(oldName)}`},
     {t:'wy_stores',where:`platform=eq.${plat}&store_name=eq.${encodeURIComponent(oldName)}`}
   ];
   let n=0;
@@ -1603,6 +1696,13 @@ async function uploadRaw(file,plat){
       }catch(e){diag.push('['+sn+'] 解析异常 '+e.message.slice(0,60))}
     }
     if(!recs.length){toast('没解析到数据：'+diag.join('；').slice(0,180));return}
+    // 二组白名单剔除：名单外门店不写入本组（放在校验前，避免名单外门店触发误报）
+    if(curGrp==='二组'&&(ALLOW_MT_IDS.size||ALLOW_SG_IDS.size)){
+      const before=recs.length;
+      recs=recs.filter(inAllowList);
+      if(!recs.length){toast('这份文件里没有二组名单内的负责门店，未写入');return}
+      if(recs.length<before)toast(`已剔除名单外门店 ${before-recs.length} 行，仅写入负责门店 ${recs.length} 行`);
+    }
     // ===== 上传前校验：① 平台传反 ② 空值/零值行 ③ 门店数异常 =====
     // ① 平台传反：表头字段识别出的平台与所点按钮不一致 → 直接拦截
     if(platGuess!=='?'&&platGuess!==plat){
@@ -1693,7 +1793,7 @@ async function uploadRaw(file,plat){
     const upLatest=dates[dates.length-1];
     if($('fBoardStart'))$('fBoardStart').value=upLatest;
     if($('fBoardEnd'))$('fBoardEnd').value=upLatest;
-    try{localStorage.setItem('wy_last_date_'+plat,upLatest)}catch(e){}
+    try{localStorage.setItem(PFX+'last_date_'+plat,upLatest)}catch(e){}
     renderBoard();
     toast(`上传完成：${plat} ${ok} 行，看板已切到 ${upLatest}${renamed?'，改名同步'+renamed+'条':''}${byId?'（ID匹配'+byId+'行）':''}${fail?'，失败'+fail:''}`);
   }catch(e){toast('上传失败：'+e.message.slice(0,150))}
@@ -1853,6 +1953,7 @@ function buildHiddenNames(){
   const s=new Set();
   if(!rawData.length)return s;
   const map=storeIdByNameMap();
+  if(curGrp!=='一组')return s;
   for(const k in map)if(HIDDEN_STORE_IDS.has(String(map[k]).trim()))s.add(k.split('|')[1]);
   return s;
 }
@@ -2251,12 +2352,12 @@ function renderSummary(){
     html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">商家明细（按门店）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 合计视图下同一店名两平台合并 · 率型环比用pp · 复购率取区间最后一天值（存量型）。列头点击排序、下拉筛选/环比排序可叠加</span><span style="font-size:11px;color:var(--muted)">共 ${rowsStoreShown.length} 家</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
     // 店均日收入汇总条：分母固定24家负责门店，分美团/闪购/合计
     {
-      const DENOM=24;
+      const DENOM=curGrp==='一组'?24:Math.max(1,new Set(rawData.map(r=>r.store_name)).size);
       const mt=smVal('美团',dates,'money')/nDays/DENOM;
       const sg=smVal('闪购',dates,'money')/nDays/DENOM;
       const all=(smVal('美团',dates,'money')+smVal('闪购',dates,'money'))/nDays/DENOM;
       const box=(label,val,color)=>`<div style="flex:1;min-width:150px;border:1px solid var(--border);border-radius:8px;padding:9px 12px"><div style="font-size:11px;color:var(--muted);margin-bottom:3px">${label}</div><div style="font-size:18px;font-weight:600;color:${color};font-variant-numeric:tabular-nums">¥${val.toLocaleString('zh-CN',{maximumFractionDigits:0})}<span style="font-size:11px;color:var(--muted);font-weight:400"> /店/天</span></div></div>`;
-      html+=`<div style="background:#f8fafc;border:1px dashed #c7d2fe;border-radius:10px;padding:10px 12px;margin-bottom:12px"><div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap"><span style="font-weight:600;font-size:13px">店均日收入</span><span style="font-size:11px;color:var(--muted)">周期总营收 ÷ ${nDays}天 ÷ ${DENOM}家负责门店（未按实际有数据店数）</span></div><div style="display:flex;gap:10px;flex-wrap:wrap">${box('美团店均',mt,'#f59e0b')}${box('淘宝闪购店均',sg,'#3b82f6')}${box('合计店均',all,'#6366f1')}</div></div>`;
+      html+=`<div style="background:#f8fafc;border:1px dashed #c7d2fe;border-radius:10px;padding:10px 12px;margin-bottom:12px"><div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap"><span style="font-weight:600;font-size:13px">店均日收入</span><span style="font-size:11px;color:var(--muted)">周期总营收 ÷ ${nDays}天 ÷ ${DENOM}家负责门店（${curGrp==='一组'?'未按实际有数据店数':'当前名单内门店数'}）</span></div><div style="display:flex;gap:10px;flex-wrap:wrap">${box('美团店均',mt,'#f59e0b')}${box('淘宝闪购店均',sg,'#3b82f6')}${box('合计店均',all,'#6366f1')}</div></div>`;
     }
     html+=`<div style="overflow:auto;max-height:460px"><table class="mod-table" style="width:100%;white-space:nowrap"><thead>${sThead}</thead><tbody>`;
     // 合计行
@@ -2583,7 +2684,7 @@ function loadRawMeta(){
     bs.min=be.min=all.length?all[0]:'';bs.max=be.max=all.length?all[all.length-1]:'';
     if(all.length){
       const newest=all[all.length-1];
-      const key='wy_last_date_'+curPlat;
+      const key=PFX+'last_date_'+curPlat;
       const last=localStorage.getItem(key)||'';
       // 数据变新了（上次看到的最新日 < 现在的最新日）→ 自动跳到最新；否则保留用户选的
       const advanced=!last||last<newest;
@@ -2867,8 +2968,8 @@ function diagGroup(name){
 let priSort={mode:'mom',dir:'desc'};
 let priFilter={level:'all',status:'all',minDrop:0};  // 优先级/诊断状态/最小跌幅筛选
 let diagStatus={};  // 诊断状态：{平台|门店: {s:状态, t:更新时间}}，云端为准，localStorage 离线兜底
-try{diagStatus=JSON.parse(localStorage.getItem('wy_diag_status')||'{}')}catch(e){}
-function saveDiagStatusLocal(){try{localStorage.setItem('wy_diag_status',JSON.stringify(diagStatus))}catch(e){}}
+try{diagStatus=JSON.parse(localStorage.getItem(PFX+'diag_status')||'{}')}catch(e){}
+function saveDiagStatusLocal(){try{localStorage.setItem(PFX+'diag_status',JSON.stringify(diagStatus))}catch(e){}}
 function getDiagStatus(plat,store){const k=plat+'|'+store;return diagStatus[k]||{s:'待诊断',t:''}}
 // 从云端拉取诊断状态（表未建时静默降级为本地）
 async function loadDiagStatus(){
@@ -2892,7 +2993,7 @@ async function setDiagStatus(plat,store,s){
     const ex=await api('wy_diag_status?platform=eq.'+encodeURIComponent(plat)+'&store_name=eq.'+encodeURIComponent(store)+'&select=id');
     const body={platform:plat,store_name:store,status:s,actor:me.name,updated_at:new Date().toISOString()};
     if(ex.length)await api('wy_diag_status?id=eq.'+ex[0].id,{method:'PATCH',body:JSON.stringify(body)});
-    else await api('wy_diag_status',{method:'POST',body:JSON.stringify(body)});
+    else await api(PFX+'diag_status',{method:'POST',body:JSON.stringify(body)});
     toast('已同步「'+s+'」给团队');
   }catch(e){toast('已本地标记「'+s+'」（云端未同步：需先跑「诊断状态同步补丁.sql」）')}
 }
@@ -3829,7 +3930,7 @@ function renderFilters(){
 // ===== 动作页：日期筛选 + 分页 =====
 let dfMode='all', dfFrom='', dfTo='';
 let actionPage=1, actionPageSize=20, actionRows=[], actionPageRows=[];
-try{const sz=Number(localStorage.getItem('wy_action_page_size'));if([20,30,50].includes(sz))actionPageSize=sz}catch(e){}
+try{const sz=Number(localStorage.getItem(PFX+'action_page_size'));if([20,30,50].includes(sz))actionPageSize=sz}catch(e){}
 function yesterdayStr(){const d=new Date();d.setDate(d.getDate()-1);return dstr(d)}
 function dfMatchDate(a){
   const s=a.act_date||'';
@@ -3865,7 +3966,7 @@ function dfClear(){dfMode='all';dfFrom='';dfTo='';dfSync();dfClose();syncStatsFr
 function scrollActionTop(){const t=$('actionBody').closest('table');if(t)window.scrollTo({top:Math.max(0,t.getBoundingClientRect().top+window.scrollY-70),behavior:'smooth'})}
 function gotoActionPage(n){const pages=Math.max(1,Math.ceil(actionRows.length/actionPageSize));actionPage=Math.max(1,Math.min(pages,n));renderActions();scrollActionTop()}
 function setActionPageSize(n){
-  actionPageSize=Number(n)||20;try{localStorage.setItem('wy_action_page_size',String(actionPageSize))}catch(e){}
+  actionPageSize=Number(n)||20;try{localStorage.setItem(PFX+'action_page_size',String(actionPageSize))}catch(e){}
   actionPage=1;renderActions();scrollActionTop();
 }
 function actionPagerHtml(total,pages){
@@ -4153,6 +4254,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=$('dr
 
 // ===== 账号：改自己密码 / 管理员账号管理 =====
 async function rpcFn(fn,args){
+  if(fn.startsWith('wy_'))fn=PFX+fn.slice(3);
   const r=await fetch(SUPA_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:hd(),body:JSON.stringify(args||{})});
   const t=await r.text();let j={};try{j=t?JSON.parse(t):{}}catch(e){throw new Error(t.slice(0,150))}
   if(j.ok===false)throw new Error(j.msg||'操作失败');
@@ -4426,12 +4528,13 @@ async function delTodo(id){
   catch(e){toast('删除失败：'+e.message.slice(0,100))}
 }
 
+syncGroupUI();
 $('loginBtn').onclick=login;
 ['loginName','loginPass'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')login()}));
 $('pwdBtn').onclick=openPwdModal;
 $('adminBtn').onclick=openAdminModal;
 $('adminBtn').style.display='none';
-$('logout').onclick=()=>{me=null;acts=todos=stores=[];$('app').classList.add('hidden');$('login').classList.remove('hidden');$('loginErr').textContent=''};
+$('logout').onclick=()=>{try{if(sb)sb.removeAllChannels()}catch(e){}delete sessions[curGrp];me=null;sb=null;acts=todos=stores=[];$('app').classList.add('hidden');$('login').classList.remove('hidden');$('loginErr').textContent=''};
 document.querySelectorAll('header nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('header nav button').forEach(x=>x.classList.remove('on'));
   document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));
