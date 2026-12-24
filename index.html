@@ -319,7 +319,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.3</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.4</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -640,6 +640,43 @@ let curGrp='一组';  // '一组' | '二组'
 let PFX='wy_', HDR='x-wy-token';
 const GRPS=['一组','二组'];
 let sessions={};    // { '一组':{me,sb}, '二组':{me,sb} } 内存缓存，切组免重复登录
+let lastCred=null;  // 本次登录凭据（仅内存），供上传双写时静默登录另一组
+const GRP_PFX={'一组':'wy_','二组':'wy2_'}, GRP_HDR={'一组':'x-wy-token','二组':'x-wy2-token'};
+async function ensureGrpSession(grp){
+  if(sessions[grp]&&sessions[grp].me&&sessions[grp].me.token)return sessions[grp];
+  if(!lastCred)return null;
+  try{
+    const r=await fetch(SUPA_URL+'/rest/v1/rpc/'+GRP_PFX[grp]+'login',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_name:lastCred.name,p_pass:lastCred.pass})});
+    const res=await r.json();
+    if(!res.ok)return null;
+    const m={name:res.name,role:res.role,stores:Array.isArray(res.stores)?res.stores:[],token:res.token||'',scope:res.scope||'all',
+      can_upload:res.can_upload===true,can_manage_stores:res.can_manage_stores===true,can_batch_import:res.can_batch_import===true,
+      can_export:res.can_export===true,can_manage_others:res.can_manage_others===true,can_assign_others:res.can_assign_others===true};
+    const s={me:m,sb:supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:{[GRP_HDR[grp]]:(m.token||'')}}})};
+    sessions[grp]=s;return s;
+  }catch(e){return null}
+}
+// 只拉目标组 raw_data（轻量，不触发整页渲染），按该组名单过滤作校验基准
+async function loadRawOnly(){
+  let allRows=[];
+  for(let off=0;off<20000;off+=1000){
+    const part=await api(`wy_raw_data?select=platform,data_date,store_name,fields,uploaded_by,created_at&order=data_date&limit=1000&offset=${off}`);
+    allRows=allRows.concat(part);
+    if(part.length<1000)break;
+  }
+  rawData=allRows.filter(r=>allowIdSetOf(curGrp,r.platform).has(rowStoreId(r)));
+  rawData.forEach(rowFields);
+}
+// 临时切到指定组上下文执行 fn，结束后恢复；确保该组 token 可用
+async function withGrp(grp,fn){
+  const save={curGrp,PFX,HDR,me,sb,rawData};
+  const s=await ensureGrpSession(grp);
+  if(!s)return {skip:true};
+  curGrp=grp;PFX=GRP_PFX[grp];HDR=GRP_HDR[grp];me=s.me;sb=s.sb;
+  try{return await fn()}
+  finally{curGrp=save.curGrp;PFX=save.PFX;HDR=save.HDR;me=save.me;sb=save.sb;rawData=save.rawData}
+}
+
 try{const g=localStorage.getItem('wy_cur_group');if(g==='一组'||g==='二组')curGrp=g}catch(e){}
 PFX=curGrp==='二组'?'wy2_':'wy_'; HDR=curGrp==='二组'?'x-wy2-token':'x-wy-token';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhscWxwYnpvdW9pZnFiZHplb2pyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODM0MzIsImV4cCI6MjEwMDc1OTQzMn0.TJJ0HXgS_uEaUkL3wR4ZGp3mYbdRIwwVQLfNiHogUB0';
@@ -666,6 +703,7 @@ async function api(table,opts={}){
 async function login(){
   try{
     const name=$('loginName').value.trim(), pass=$('loginPass').value;
+    lastCred={name,pass};
     const r=await fetch(SUPA_URL+'/rest/v1/rpc/'+PFX+'login',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_name:name,p_pass:pass})});
     const res=await r.json();
     if(!res.ok){$('loginErr').textContent='姓名或密码不对';return}
@@ -698,8 +736,8 @@ function syncGroupUI(){
   const gn=$('grpName');if(gn)gn.textContent=is2?'二组':'芋圆壹号';
   const lt=$('loginTitle');if(lt)lt.textContent=(is2?'二组':'芋圆壹号')+' · 运营工作台';
   const upMt=$('upMt'),upSg=$('upSg');
-  if(upMt)upMt.textContent=is2?'上传二组美团数据源':'上传美团数据源';
-  if(upSg)upSg.textContent=is2?'上传二组闪购数据源':'上传闪购数据源';
+  if(upMt)upMt.textContent='上传美团数据源（同步两组）';
+  if(upSg)upSg.textContent='上传闪购数据源（同步两组）';
 }
 function resetGroupLocal(){
   UNDO_KEY=PFX+'undo_stack';REDO_KEY=PFX+'redo_stack';
@@ -1087,6 +1125,36 @@ function rowStoreId(r){
   return String(f['门店id']||f['门店编号']||f['门店ID']||f['店铺ID']||'').trim();
 }
 function inAllowList(r){const s=allowIdSet(r.platform);return !s.size||s.has(rowStoreId(r))}
+// ===== 一组负责门店名单（24美团+24闪购，与门店档案48条一致；宁德4家隐藏店不计入）=====
+const ALLOW1_MT_IDS=new Set([
+  '15891461','19458243','27186705','27518399','28531705','29092873','30448195','30453067',
+  '30678470','30713664','31429065','32782833','32985992','33428323','33603525','33681281',
+  '33850593','34110335','34426167','34581944','34589423','34714549','34748576','34963052'
+]);
+const ALLOW1_SG_IDS=new Set([
+  '1122222255','1175054988','1178229732','1262786456','1282769742','1295771139','1308225521',
+  '1318044536','1327948851','1327973969','1328037540','1332563437','1335609891','1349244776',
+  '1353991149','1356564851','1358361016','1362275423','1366944623','2081836576','530170596',
+  '537900910','545445844','546061125'
+]);
+function allowIdSetOf(grp,plat){
+  if(grp==='二组')return plat==='美团'?ALLOW_MT_IDS:ALLOW_SG_IDS;
+  return plat==='美团'?ALLOW1_MT_IDS:ALLOW1_SG_IDS;
+}
+// 按门店ID判断一行属于哪一组；名单外（全公司其他组/宁德隐藏店）返回 null
+function groupOfRow(r){
+  const id=rowStoreId(r);
+  if(allowIdSetOf('一组',r.platform).has(id))return '一组';
+  if(allowIdSetOf('二组',r.platform).has(id))return '二组';
+  return null;
+}
+// 评分表记录按 store_id 判断归属
+function groupOfStoreId(storeId,plat){
+  const id=String(storeId||'').trim();
+  if(allowIdSetOf('一组',plat).has(id))return '一组';
+  if(allowIdSetOf('二组',plat).has(id))return '二组';
+  return null;
+}
 
 let rawData=[], curPlat='美团', selDates=new Set(), selStores=new Set(), boardSnap={};
 // ===== 淘宝闪购评分明细（全店快照，独立于每日原始数据）=====
@@ -1696,19 +1764,44 @@ async function uploadRaw(file,plat){
       }catch(e){diag.push('['+sn+'] 解析异常 '+e.message.slice(0,60))}
     }
     if(!recs.length){toast('没解析到数据：'+diag.join('；').slice(0,180));return}
-    // 二组白名单剔除：名单外门店不写入本组（放在校验前，避免名单外门店触发误报）
-    if(curGrp==='二组'&&(ALLOW_MT_IDS.size||ALLOW_SG_IDS.size)){
-      const before=recs.length;
-      recs=recs.filter(inAllowList);
-      if(!recs.length){toast('这份文件里没有二组名单内的负责门店，未写入');return}
-      if(recs.length<before)toast(`已剔除名单外门店 ${before-recs.length} 行，仅写入负责门店 ${recs.length} 行`);
-    }
-    // ===== 上传前校验：① 平台传反 ② 空值/零值行 ③ 门店数异常 =====
-    // ① 平台传反：表头字段识别出的平台与所点按钮不一致 → 直接拦截
+    // ① 平台传反：表头字段识别出的平台与所点按钮不一致 → 直接拦截（整份一次）
     if(platGuess!=='?'&&platGuess!==plat){
       alert(`上传已拦截：表结构与平台不匹配\n\n你点击的是【${plat}】上传，但这份文件的字段是【${platGuess}】的格式\n（${plat==='美团'?'美团表应有「订单收入」列；闪购表应有精确列名「收入」':''}）。\n\n12/17 就因为两个平台传反导致看板数据全错。\n请把这份文件改从【${platGuess}】入口上传，或换正确的${plat}表。`);
       return;
     }
+    // ===== 按一组/二组名单分流；名单外（全公司其他组/宁德隐藏店）不写 =====
+    const g1=recs.filter(r=>groupOfRow(r)==='一组');
+    const g2=recs.filter(r=>groupOfRow(r)==='二组');
+    const outCnt=recs.length-g1.length-g2.length;
+    if(!g1.length&&!g2.length){
+      toast(`这份${plat}文件里没有一组或二组名单内的门店（共 ${recs.length} 行均为名单外），未写入`);
+      return;
+    }
+    const plan=[];
+    if(g1.length)plan.push(['一组',g1]);
+    if(g2.length)plan.push(['二组',g2]);
+    const planText=plan.map(([g,rows])=>`【${g}】${new Set(rows.map(r=>r.store_name)).size} 家店 / ${rows.length} 行`).join('\n');
+    if(!confirm(`${plat}：一份数据源按门店名单自动分流，将分别更新：\n${planText}${outCnt?`\n名单外 ${outCnt} 行（全公司其他门店）自动跳过`:''}\n\n按【日期+门店】追加更新，确认？`))return;
+    // 逐组写入：临时切到该组上下文，复用原有全部校验/改名/写入/落库自检
+    const results=[];
+    for(const [grp,rows] of plan){
+      const r=await withGrp(grp,async()=>await writeRawOneGrp(rows,plat));
+      if(r&&r.skip)results.push(`${grp}：未登录或无权限，已跳过（请点顶部切到【${grp}】登录一次，之后上传即可自动同步该组）`);
+      else if(r&&r.cancel)results.push(`${grp}：已取消`);
+      else results.push(`${grp}：写入${r.ok}行${r.fail?'，失败'+r.fail:''}`);
+    }
+    await loadAll();  // 恢复当前组上下文后刷新界面
+    // 上传后把日期区间跳到刚传的最新日
+    const upLatest=recs.map(r=>r.data_date).sort().pop();
+    if($('fBoardStart'))$('fBoardStart').value=upLatest;
+    if($('fBoardEnd'))$('fBoardEnd').value=upLatest;
+    try{localStorage.setItem(PFX+'last_date_'+plat,upLatest)}catch(e){}
+    renderBoard();
+    toast(`上传完成：${plat} ${results.join('；')}${outCnt?'；名单外'+outCnt+'行跳过':''}`);
+  }catch(e){toast('上传失败：'+e.message.slice(0,150))}
+}
+// 单组写入（在 withGrp 切好的组上下文内执行，复用原有全部防护）
+async function writeRawOneGrp(recs,plat){
     // ② 空值/零值行：有效订单>0 但营收=0/空 → 列出门店提示
     const revKey=plat==='美团'?'订单收入':'收入';
     const badRows=[];let zeroAll=0;
@@ -1720,28 +1813,27 @@ async function uploadRaw(file,plat){
     }
     if(badRows.length){
       const sample=badRows.slice(0,6).map(x=>x.s.replace(/芋圆壹号[（(]?|[）)]/g,'')+'('+x.d.slice(5)+' '+x.ord+'单)').join('、');
-      if(!confirm(`⚠️ ${plat}：有 ${badRows.length} 行【有效订单>0 但${revKey}=0】，数据可能不完整：\n${sample}${badRows.length>6?'…':''}\n\n常见于导出了未结算/无数据的门店。继续上传会把这些 0 值写进看板。\n确认仍要继续？`))return;
+      if(!confirm(`⚠️ ${curGrp} ${plat}：有 ${badRows.length} 行【有效订单>0 但${revKey}=0】，数据可能不完整：\n${sample}${badRows.length>6?'…':''}\n\n常见于导出了未结算/无数据的门店。继续上传会把这些 0 值写进看板。\n确认仍要继续？`))return{cancel:true};
     }else if(zeroAll>recs.length*0.5){
-      if(!confirm(`⚠️ ${plat}：本次 ${recs.length} 行里有 ${zeroAll} 行${revKey}为 0/空（超过一半），这份表可能没数据或导错。\n确认仍要继续？`))return;
+      if(!confirm(`⚠️ ${curGrp} ${plat}：本次 ${recs.length} 行里有 ${zeroAll} 行${revKey}为 0/空（超过一半），这份表可能没数据或导错。\n确认仍要继续？`))return{cancel:true};
     }
-    // ③ 门店数异常：按【每个日期】核对门店数（不能只看整份文件去重数——那样某天漏店会被其他天的完整数据掩盖）
-    // 基准=云端历史中该平台单日门店数的众数/最大值，避免用整份文件总数误判
-    const cloudNames0=[...new Set(rawData.filter(r=>r.platform===plat).map(r=>r.store_name))];
+    // ③ 门店数异常：按【每个日期】核对门店数（基准=本组云端历史单日最大门店数）
+    await loadRawOnly();
     const cloudByDate={};rawData.filter(r=>r.platform===plat).forEach(r=>{(cloudByDate[r.data_date]=cloudByDate[r.data_date]||new Set()).add(r.store_name)});
     const cloudDaySizes=Object.values(cloudByDate).map(s=>s.size).sort((a,b)=>b-a);
-    const baseDay=cloudDaySizes[0]||0;  // 历史单日最大门店数作基准
+    const baseDay=cloudDaySizes[0]||0;
     const fileByDate={};recs.forEach(r=>{(fileByDate[r.data_date]=fileByDate[r.data_date]||new Set()).add(r.store_name)});
     const lowDays=Object.entries(fileByDate).filter(([d,s])=>baseDay>=8&&s.size<baseDay*0.8).map(([d,s])=>`${d.slice(5)} ${s.size}家`);
     if(lowDays.length){
-      if(!confirm(`⚠️ ${plat}：以下日期门店数明显偏少（历史每天约 ${baseDay} 家）：\n${lowDays.join('、')}\n\n很可能这份表在导出时没选全门店，继续会导致这些日期的看板数据偏低。\n建议：回平台重新导出、确认门店选全后再传。\n\n仍要继续？`))return;
+      if(!confirm(`⚠️ ${curGrp} ${plat}：以下日期门店数明显偏少（本组历史每天约 ${baseDay} 家）：\n${lowDays.join('、')}\n\n很可能这份表在导出时没选全门店，继续会导致这些日期的看板数据偏低。\n建议：回平台重新导出、确认门店选全后再传。\n\n仍要继续？`))return{cancel:true};
     }
     const dates=[...new Set(recs.map(r=>r.data_date))].sort();
     // 门店对齐：优先用门店ID（稳定主键，改名也能认出），ID缺失/匹配不到再回退到店名括号归一化
     const normKey=s=>String(s||'').replace(/（/g,'(').replace(/）/g,')').trim();
-    const idMap=storeIdMap(plat);                       // 云端 ID → 现用店名
+    const idMap=storeIdMap(plat);
     const cloudNames=[...new Set(rawData.filter(r=>r.platform===plat).map(r=>r.store_name))];
     const cloudMap={};cloudNames.forEach(n=>cloudMap[normKey(n)]=n);
-    const renames=new Map();  // 旧名 → 新名（改名同步用）
+    const renames=new Map();
     let byId=0,byName=0;
     recs.forEach(r=>{
       const newName=r.store_name;
@@ -1750,16 +1842,14 @@ async function uploadRaw(file,plat){
       else if(oldById){r.store_name=oldById;byId++}
       else{const c=cloudMap[normKey(newName)];if(c&&c!==newName){r.store_name=c;byName++}}
     });
-    if(renames.size)toast(`检测到 ${renames.size} 家门店改名，正在同步历史记录…`);
-    if(!confirm(`${plat}：${dates[0]} ~ ${dates[dates.length-1]}（${dates.length}天，${recs.length}行）\n按【日期+门店】追加更新${renames.size?`（含 ${renames.size} 家改名同步）`:''}，确认？`))return;
     // 改名同步：把旧店名在 raw_data/动作/待办/诊断状态/门店档案 里统一改成新名
     let renamed=0;
     if(renames.size){
-      toast('正在同步门店改名到历史数据…');
+      toast(`正在同步${curGrp}门店改名到历史数据…`);
       for(const [oldN,newN] of renames){
         const n=await renameStoreEverywhere(plat,oldN,newN);if(n)renamed+=n;
       }
-      await loadAll();  // 改名后重载，确保后续写入用新店名
+      await loadRawOnly();
     }
     let ok=0,fail=0;const tot=recs.length;
     for(const r of recs){
@@ -1770,11 +1860,10 @@ async function uploadRaw(file,plat){
         else await api('wy_raw_data',{method:'POST',body:JSON.stringify({platform:r.platform,data_date:r.data_date,store_name:r.store_name,fields:r.fields,uploaded_by:me.name})});
         ok++;
       }catch(e){fail++}
-      if((ok+fail)%50===0)toast(`正在写入 ${plat}：${ok+fail}/${tot} 行…`);
+      if((ok+fail)%50===0)toast(`正在写入 ${curGrp} ${plat}：${ok+fail}/${tot} 行…`);
     }
-    await loadAll();
-    // ===== 上传后落库自检：逐日期核对云端实际行数 vs 本批应写行数，缺行立即报警 =====
-    // 用归一化店名比对，避免全角/半角括号差异误报；只统计本文件涉及的日期
+    await loadRawOnly();
+    // ===== 上传后落库自检：逐日期核对云端实际行数 vs 本批应写行数 =====
     {
       const normK=s=>String(s||'').replace(/（/g,'(').replace(/）/g,')').trim();
       const short=[];
@@ -1786,18 +1875,12 @@ async function uploadRaw(file,plat){
       }
       if(short.length){
         const detail=short.map(x=>`${x.d.slice(5)} 缺${x.miss}/${x.want}家（${x.names.join('、')}${x.miss>5?'…':''}）`).join('\n');
-        alert(`⚠️ ${plat} 上传自检未通过：以下日期门店数不足，看板数据会偏低！\n\n${detail}\n\n原因通常是源文件门店没选全。请回平台重新导出完整门店表再传一次。\n（本次已写入 ok=${ok} 行，失败=${fail} 行）`);
+        alert(`⚠️ ${curGrp} ${plat} 上传自检未通过：以下日期门店数不足，看板数据会偏低！\n\n${detail}\n\n（本次已写入 ok=${ok} 行，失败=${fail} 行）`);
       }
     }
-    // 上传后强制把日期区间跳到刚传的最新日，避免停在旧日期看不到新数据
-    const upLatest=dates[dates.length-1];
-    if($('fBoardStart'))$('fBoardStart').value=upLatest;
-    if($('fBoardEnd'))$('fBoardEnd').value=upLatest;
-    try{localStorage.setItem(PFX+'last_date_'+plat,upLatest)}catch(e){}
-    renderBoard();
-    toast(`上传完成：${plat} ${ok} 行，看板已切到 ${upLatest}${renamed?'，改名同步'+renamed+'条':''}${byId?'（ID匹配'+byId+'行）':''}${fail?'，失败'+fail:''}`);
-  }catch(e){toast('上传失败：'+e.message.slice(0,150))}
+    return{ok,fail,renamed,byId};
 }
+
 // ---------- 上传闪购评分明细表（全店快照 → wy_score_detail） ----------
 // 表头固定14列：门店id/门店名称/所属城市/综合评分/口味满意度得分/口味满意度得分明细/
 // 包装满意度得分/包装满意度得分明细/复购率得分/复购率/食安负反馈得分/消息回复率得分/消息回复率/服务负反馈得分
@@ -1845,16 +1928,29 @@ async function uploadScore(file){
     }
     if(!parsed.recs.length){toast('没解析到评分数据：'+parsed.diag.slice(0,160));return}
     const recs=parsed.recs;
-    if(!confirm('评分明细表：'+recs.length+' 家店\n按【门店id】覆盖更新评分数据，确认？'))return;
-    let ok=0,fail=0;
-    for(const r of recs){
-      try{
-        await api('wy_score_detail',{method:'POST',body:JSON.stringify(r),headers:{...hd(),'Prefer':'resolution=merge-duplicates'}});
-        ok++;
-      }catch(e){fail++}
+    const g1=recs.filter(r=>groupOfStoreId(r.store_id,'闪购')==='一组');
+    const g2=recs.filter(r=>groupOfStoreId(r.store_id,'闪购')==='二组');
+    const outCnt=recs.length-g1.length-g2.length;
+    if(!g1.length&&!g2.length){toast('这份评分表里没有一组或二组名单内的门店，未写入');return}
+    const plan=[];if(g1.length)plan.push(['一组',g1]);if(g2.length)plan.push(['二组',g2]);
+    if(!confirm('评分明细表按门店id分流：\n'+plan.map(([g,rows])=>`【${g}】${rows.length} 家店`).join('\n')+(outCnt?`\n名单外 ${outCnt} 家自动跳过`:'')+'\n\n覆盖更新评分数据，确认？'))return;
+    const results=[];
+    for(const [grp,rows] of plan){
+      const r=await withGrp(grp,async()=>{
+        let ok=0,fail=0;
+        for(const x of rows){
+          try{
+            await api('wy_score_detail',{method:'POST',body:JSON.stringify(x),headers:{...hd(),'Prefer':'resolution=merge-duplicates'}});
+            ok++;
+          }catch(e){fail++}
+        }
+        return{ok,fail};
+      });
+      if(r&&r.skip)results.push(`${grp}：未登录或无权限，已跳过（请点顶部切到【${grp}】登录一次，之后上传即可自动同步该组）`);
+      else results.push(`${grp}：${r.ok}家${r.fail?'，失败'+r.fail:''}`);
     }
     await loadAll();
-    toast('评分明细上传完成：'+ok+' 家店'+(fail?'，失败'+fail+'（表未建需先跑「评分明细表补丁.sql」）':'')+'；提升计划已更新');
+    toast('评分明细上传完成：'+results.join('；')+(outCnt?'；名单外'+outCnt+'家跳过':'')+'；提升计划已更新');
   }catch(e){toast('评分表上传失败：'+e.message.slice(0,150))}
 }
 // ---------- 上传美团新评分体系门店明细表（全店快照 → wy_mt_score） ----------
@@ -1909,16 +2005,29 @@ async function uploadMtScore(file){
     }
     if(!parsed.recs.length){toast('没解析到评分数据：'+parsed.diag.slice(0,160));return}
     const recs=parsed.recs;
-    if(!confirm('美团评分表：'+recs.length+' 家店\n按【商家id】覆盖更新评分数据，确认？'))return;
-    let ok=0,fail=0;
-    for(const r of recs){
-      try{
-        await api('wy_mt_score',{method:'POST',body:JSON.stringify(r),headers:{...hd(),'Prefer':'resolution=merge-duplicates'}});
-        ok++;
-      }catch(e){fail++}
+    const g1=recs.filter(r=>groupOfStoreId(r.store_id,'美团')==='一组');
+    const g2=recs.filter(r=>groupOfStoreId(r.store_id,'美团')==='二组');
+    const outCnt=recs.length-g1.length-g2.length;
+    if(!g1.length&&!g2.length){toast('这份美团评分表里没有一组或二组名单内的门店，未写入');return}
+    const plan=[];if(g1.length)plan.push(['一组',g1]);if(g2.length)plan.push(['二组',g2]);
+    if(!confirm('美团评分表按商家id分流：\n'+plan.map(([g,rows])=>`【${g}】${rows.length} 家店`).join('\n')+(outCnt?`\n名单外 ${outCnt} 家自动跳过`:'')+'\n\n覆盖更新评分数据，确认？'))return;
+    const results=[];
+    for(const [grp,rows] of plan){
+      const r=await withGrp(grp,async()=>{
+        let ok=0,fail=0;
+        for(const x of rows){
+          try{
+            await api('wy_mt_score',{method:'POST',body:JSON.stringify(x),headers:{...hd(),'Prefer':'resolution=merge-duplicates'}});
+            ok++;
+          }catch(e){fail++}
+        }
+        return{ok,fail};
+      });
+      if(r&&r.skip)results.push(`${grp}：未登录或无权限，已跳过（请点顶部切到【${grp}】登录一次，之后上传即可自动同步该组）`);
+      else results.push(`${grp}：${r.ok}家${r.fail?'，失败'+r.fail:''}`);
     }
     await loadAll();
-    toast('美团评分表上传完成：'+ok+' 家店'+(fail?'，失败'+fail+'（表未建需先跑「美团评分表补丁.sql」）':'')+'；提升计划已更新');
+    toast('美团评分表上传完成：'+results.join('；')+(outCnt?'；名单外'+outCnt+'家跳过':'')+'；提升计划已更新');
   }catch(e){toast('上传失败：'+e.message.slice(0,150))}
 }
 // ---------- 筛选 ----------
@@ -4534,7 +4643,7 @@ $('loginBtn').onclick=login;
 $('pwdBtn').onclick=openPwdModal;
 $('adminBtn').onclick=openAdminModal;
 $('adminBtn').style.display='none';
-$('logout').onclick=()=>{try{if(sb)sb.removeAllChannels()}catch(e){}delete sessions[curGrp];me=null;sb=null;acts=todos=stores=[];$('app').classList.add('hidden');$('login').classList.remove('hidden');$('loginErr').textContent=''};
+$('logout').onclick=()=>{try{if(sb)sb.removeAllChannels()}catch(e){}sessions={};lastCred=null;me=null;sb=null;acts=todos=stores=[];$('app').classList.add('hidden');$('login').classList.remove('hidden');$('loginErr').textContent=''};
 document.querySelectorAll('header nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('header nav button').forEach(x=>x.classList.remove('on'));
   document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));
