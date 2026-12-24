@@ -319,7 +319,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.4</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.5</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -640,22 +640,7 @@ let curGrp='一组';  // '一组' | '二组'
 let PFX='wy_', HDR='x-wy-token';
 const GRPS=['一组','二组'];
 let sessions={};    // { '一组':{me,sb}, '二组':{me,sb} } 内存缓存，切组免重复登录
-let lastCred=null;  // 本次登录凭据（仅内存），供上传双写时静默登录另一组
-const GRP_PFX={'一组':'wy_','二组':'wy2_'}, GRP_HDR={'一组':'x-wy-token','二组':'x-wy2-token'};
-async function ensureGrpSession(grp){
-  if(sessions[grp]&&sessions[grp].me&&sessions[grp].me.token)return sessions[grp];
-  if(!lastCred)return null;
-  try{
-    const r=await fetch(SUPA_URL+'/rest/v1/rpc/'+GRP_PFX[grp]+'login',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_name:lastCred.name,p_pass:lastCred.pass})});
-    const res=await r.json();
-    if(!res.ok)return null;
-    const m={name:res.name,role:res.role,stores:Array.isArray(res.stores)?res.stores:[],token:res.token||'',scope:res.scope||'all',
-      can_upload:res.can_upload===true,can_manage_stores:res.can_manage_stores===true,can_batch_import:res.can_batch_import===true,
-      can_export:res.can_export===true,can_manage_others:res.can_manage_others===true,can_assign_others:res.can_assign_others===true};
-    const s={me:m,sb:supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:{[GRP_HDR[grp]]:(m.token||'')}}})};
-    sessions[grp]=s;return s;
-  }catch(e){return null}
-}
+const GRP_PFX={'一组':'wy_','二组':'wy2_'};  // 统一登录后仅用于双写切表名前缀
 // 只拉目标组 raw_data（轻量，不触发整页渲染），按该组名单过滤作校验基准
 async function loadRawOnly(){
   let allRows=[];
@@ -669,16 +654,14 @@ async function loadRawOnly(){
 }
 // 临时切到指定组上下文执行 fn，结束后恢复；确保该组 token 可用
 async function withGrp(grp,fn){
-  const save={curGrp,PFX,HDR,me,sb,rawData};
-  const s=await ensureGrpSession(grp);
-  if(!s)return {skip:true};
-  curGrp=grp;PFX=GRP_PFX[grp];HDR=GRP_HDR[grp];me=s.me;sb=s.sb;
+  const save={curGrp,PFX,rawData};
+  curGrp=grp;PFX=GRP_PFX[grp];  // 统一登录后身份与令牌头两组共用，无需重新登录
   try{return await fn()}
-  finally{curGrp=save.curGrp;PFX=save.PFX;HDR=save.HDR;me=save.me;sb=save.sb;rawData=save.rawData}
+  finally{curGrp=save.curGrp;PFX=save.PFX;rawData=save.rawData}
 }
 
 try{const g=localStorage.getItem('wy_cur_group');if(g==='一组'||g==='二组')curGrp=g}catch(e){}
-PFX=curGrp==='二组'?'wy2_':'wy_'; HDR=curGrp==='二组'?'x-wy2-token':'x-wy-token';
+PFX=curGrp==='二组'?'wy2_':'wy_';  // 令牌头统一 x-wy-token，一份账号打通两组
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhscWxwYnpvdW9pZnFiZHplb2pyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODM0MzIsImV4cCI6MjEwMDc1OTQzMn0.TJJ0HXgS_uEaUkL3wR4ZGp3mYbdRIwwVQLfNiHogUB0';
 let sb=null, me=null, acts=[], todos=[], stores=[], members=[];
 const ACT_TYPES=['活动调整','价格调整','商品上下架','评价回复','客诉处理','配送优化','其他'];
@@ -694,7 +677,7 @@ function errmsg(e){let m=(e&&e.message)||String(e||'');try{const j=JSON.parse(m)
 function hd(){return {'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json',[HDR]:me?(me.token||''):'','Prefer':'return=representation'}}
 
 async function api(table,opts={}){
-  if(table.startsWith('wy_'))table=PFX+table.slice(3);  // 按当前组切 wy_/wy2_ 表
+  if(table.startsWith('wy_')&&!/^wy_members(\?|$)/.test(table))table=PFX+table.slice(3);  // 业务表按组切；账号源统一固定 wy_members
   if(opts.method&&opts.method!=='GET')selfWriteUntil=Date.now()+2500;
   const r=await fetch(SUPA_URL+'/rest/v1/'+table,{headers:hd(),...opts});
   if(!r.ok){const e=await r.text();throw new Error(e.slice(0,200))}
@@ -703,8 +686,7 @@ async function api(table,opts={}){
 async function login(){
   try{
     const name=$('loginName').value.trim(), pass=$('loginPass').value;
-    lastCred={name,pass};
-    const r=await fetch(SUPA_URL+'/rest/v1/rpc/'+PFX+'login',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_name:name,p_pass:pass})});
+    const r=await fetch(SUPA_URL+'/rest/v1/rpc/wy_login',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_name:name,p_pass:pass})});
     const res=await r.json();
     if(!res.ok){$('loginErr').textContent='姓名或密码不对';return}
     me={name:res.name,role:res.role,stores:Array.isArray(res.stores)?res.stores:[],token:res.token||'',scope:res.scope||'all',
@@ -757,25 +739,18 @@ function boardUpdatedInit(){const b=$('boardUpdated');if(b)b.textContent=''}
 async function switchGroup(g){
   if(g!=='一组'&&g!=='二组')return;
   if(g===curGrp)return;
-  // 缓存当前组会话
-  sessions[curGrp]={me,sb};
   try{if(sb)await sb.removeAllChannels()}catch(e){}
-  curGrp=g;PFX=g==='二组'?'wy2_':'wy_';HDR=g==='二组'?'x-wy2-token':'x-wy-token';
+  curGrp=g;PFX=g==='二组'?'wy2_':'wy_';  // 令牌头统一 x-wy-token
   try{localStorage.setItem('wy_cur_group',g)}catch(e){}
   syncGroupUI();resetGroupLocal();
-  const cached=sessions[g];
-  if(cached&&cached.me){
-    // 该组本次会话已登录过：直接恢复并重载
-    me=cached.me;sb=cached.sb;
+  if(me){
+    // 一份账号打通两组：同一身份直接重载新组数据，无需再登录
     $('login').classList.add('hidden');$('app').classList.remove('hidden');
     applyMeUI();updateUndoUI();
     await loadAll();subscribe();
   }else{
-    // 需登录该组（登录页也用同一组切换按钮，只切标题不重载）
-    me=null;sb=null;
-    $('app').classList.add('hidden');$('login').classList.remove('hidden');
-    $('loginErr').textContent='';$('loginPass').value='';
-    $('loginName').focus();
+    // 未登录：登录页只切标题，不重载
+    $('loginErr').textContent='';
     updateUndoUI();
   }
 }
@@ -4363,7 +4338,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=$('dr
 
 // ===== 账号：改自己密码 / 管理员账号管理 =====
 async function rpcFn(fn,args){
-  if(fn.startsWith('wy_'))fn=PFX+fn.slice(3);
+  if(fn.startsWith('wy_')&&!/^wy_(admin_|change_pass|login)/.test(fn))fn=PFX+fn.slice(3);  // 成员管理固定走 wy_
   const r=await fetch(SUPA_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:hd(),body:JSON.stringify(args||{})});
   const t=await r.text();let j={};try{j=t?JSON.parse(t):{}}catch(e){throw new Error(t.slice(0,150))}
   if(j.ok===false)throw new Error(j.msg||'操作失败');
@@ -4643,7 +4618,7 @@ $('loginBtn').onclick=login;
 $('pwdBtn').onclick=openPwdModal;
 $('adminBtn').onclick=openAdminModal;
 $('adminBtn').style.display='none';
-$('logout').onclick=()=>{try{if(sb)sb.removeAllChannels()}catch(e){}sessions={};lastCred=null;me=null;sb=null;acts=todos=stores=[];$('app').classList.add('hidden');$('login').classList.remove('hidden');$('loginErr').textContent=''};
+$('logout').onclick=()=>{try{if(sb)sb.removeAllChannels()}catch(e){}sessions={};me=null;sb=null;acts=todos=stores=[];$('app').classList.add('hidden');$('login').classList.remove('hidden');$('loginErr').textContent=''};
 document.querySelectorAll('header nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('header nav button').forEach(x=>x.classList.remove('on'));
   document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));
