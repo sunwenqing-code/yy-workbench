@@ -2452,10 +2452,11 @@ function drawSmOrderTrend(){
 let boardCtx=null, metricTrendState={def:'',store:'__ALL__',days:'cur'};
 function openMetricTrend(metric,store){
   if(!boardCtx){toast('数据加载中，请稍候再点');return}
-  metricTrendState={def:metric,store:store||'__ALL__',days:'cur'};
+  metricTrendState={def:metric,store:store||'__ALL__',days:'cur',cmp:'周'};
   renderMetricTrend();
 }
 function setMetricTrendDays(d){metricTrendState.days=d;renderMetricTrend()}
+function setMetricTrendCmp(c){metricTrendState.cmp=c;renderMetricTrend()}
 function renderMetricTrend(){
   const c=boardCtx,def=c.defs.find(x=>x.n===metricTrendState.def);if(!def||!c)return;
   const st=metricTrendState.store,isAll=st==='__ALL__';
@@ -2471,12 +2472,21 @@ function renderMetricTrend(){
   const N=metricTrendState.days==='cur'?Math.max(1,c.curDates.length):(metricTrendState.days==='all'?pool.length:Number(metricTrendState.days));
   const curWin=pool.slice(-Math.min(N,pool.length));
   const above=curWin.length<N;
+  const cmpOpts=[['周','周环比'],['月','月环比'],['等长','等长前移']];
+  const cmpBtns=cmpOpts.map(([v,lb])=>{
+    const on=(metricTrendState.cmp||'周')===v;
+    return `<button onclick="setMetricTrendCmp('${v}')" style="padding:4px 11px;font-size:12px;border:1px solid var(--border);border-radius:6px;cursor:pointer;background:${on?'#7c3aed':'transparent'};color:${on?'#fff':'var(--muted)'}">${lb}</button>`;
+  }).join('');
+  const cmpDesc=(metricTrendState.cmp||'周')==='周'?'周环比(7天前)':((metricTrendState.cmp||'周')==='月'?'月环比(上月同日)':'等长前移('+curWin.length+'天前)');
   openModal(`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
       <h2 style="margin:0;font-size:16px">${esc(def.n)} · 折线趋势</h2>
       <span style="font-size:12px;color:var(--muted)">${esc(title)} · ${c.curPlat}</span>
       <span style="margin-left:auto;display:flex;gap:5px">${btns}</span>
     </div>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">橙实线=本期 · 蓝虚线=上期（等天数前移） · 环比 <span style="color:#dc2626">红=涨</span>/<span style="color:#16a34a">绿=跌</span>${above?' · <span style="color:#f59e0b">该区间仅有'+curWin.length+'天数据</span>':''}</div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;font-size:11px;color:var(--muted)">
+      <span>对比口径</span>${cmpBtns}
+      <span style="margin-left:auto">橙实线=本期 · 蓝虚线=上期（${cmpDesc}） · 环比 <span style="color:#dc2626">红=涨</span>/<span style="color:#16a34a">绿=跌</span>${above?' · <span style="color:#f59e0b">该区间仅有'+curWin.length+'天数据</span>':''}</span>
+    </div>
     <div id="mtChart"></div>
     <div class="acts"><button class="btn" onclick="closeModal()">关闭</button></div>`,780);
   setTimeout(drawMetricTrend,0);
@@ -2492,8 +2502,13 @@ function drawMetricTrend(){
   const curWin=pool.slice(-Math.min(N,pool.length));
   const n=curWin.length;
   if(!n){el.innerHTML='<div class="empty" style="padding:24px">该区间无数据</div>';return}
-  // 上期=本期每个日期往前等天数平移，逐日对齐
-  const prevWin=curWin.map(d=>{const dt=parseD(d);dt.setDate(dt.getDate()-n);return dstr(dt)});
+  // 上期口径：周环比=前移7天 / 月环比=前移1个月同日 / 等长前移=前移本期天数，逐日对齐
+  const cmp=metricTrendState.cmp||'周';
+  const cmpDesc=cmp==='周'?'周环比(7天前)':(cmp==='月'?'月环比(上月同日)':'等长前移('+n+'天前)');
+  const cmpTipName=cmp==='周'?'周环比':(cmp==='月'?'月环比':'环比');
+  const prevWin=cmp==='周'?curWin.map(d=>shiftDate(d,'周'))
+              :(cmp==='月'?curWin.map(d=>shiftDate(d,'月'))
+              :curWin.map(d=>{const dt=parseD(d);dt.setDate(dt.getDate()-n);return dstr(dt)}));
   const valAt=d=>isAll?totalDispVal(def,c.stores,c.byStore,[d]):dispVal(c.byStore,st,def,[d]);
   const rows=curWin.map((d,i)=>({ds:d,cur:valAt(d),prev:(prevWin[i]&&allDates.includes(prevWin[i]))?valAt(prevWin[i]):null}));
   const w=Math.max(el.clientWidth||700,360),h=300,pad=54;
@@ -2523,7 +2538,7 @@ function drawMetricTrend(){
       ${dotsP}${dots}
       <g id="mtHover" style="display:none"><line id="mtHoverLine" y1="20" y2="${h-34}" stroke="#9ca3af" stroke-width="1" stroke-dasharray="3 3"/><circle id="mtHoverO" r="4.5" fill="#f59e0b" stroke="#fff" stroke-width="1.5"/><circle id="mtHoverP" r="4.5" fill="#3b82f6" stroke="#fff" stroke-width="1.5"/></g>
       <text x="${pad}" y="13" fill="#f59e0b" font-weight="600">━ 本期</text>
-      <text x="${pad+52}" y="13" fill="#3b82f6" font-weight="600">┄ 上期（${n}天前）</text>
+      <text x="${pad+52}" y="13" fill="#3b82f6" font-weight="600">┄ 上期（${cmpDesc}）</text>
       <text x="${w-pad}" y="13" text-anchor="end" fill="#6b7280" font-weight="600">${esc(title)}</text>
       <text x="${pad}" y="${h-10}">${rows[0].ds.slice(5)}</text>
       <text x="${w-pad-34}" y="${h-10}">${rows[n-1].ds.slice(5)}</text>
@@ -2543,7 +2558,7 @@ function drawMetricTrend(){
     tip.innerHTML=`<div style="font-weight:600;border-bottom:1px solid #4b5563;padding-bottom:4px;margin-bottom:4px">${r.ds}</div>
       <div><span style="color:#fbbf24">●</span> 本期 <b>${fmtMetric(def,r.cur)}</b></div>
       <div><span style="color:#60a5fa">●</span> 上期 <b>${fmtMetric(def,r.prev)}</b></div>
-      <div>环比 <b style="color:${col}">${mt}</b></div>`;
+      <div>${cmpTipName} <b style="color:${col}">${mt}</b></div>`;
     tip.style.display='block';
     const svgRect=svg.getBoundingClientRect();
     const px=svgRect.width*(x(i)/w);
