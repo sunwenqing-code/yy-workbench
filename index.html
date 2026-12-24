@@ -319,7 +319,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.6</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.7</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -1140,7 +1140,7 @@ const ALLOW_SG_IDS=new Set([
 function allowIdSet(plat){return curGrp==='二组'?(plat==='美团'?ALLOW_MT_IDS:ALLOW_SG_IDS):new Set()}
 function rowStoreId(r){
   const f=rowFields(r);
-  return String(f['门店id']||f['门店编号']||f['门店ID']||f['店铺ID']||'').trim();
+  return String(f['门店id']||f['门店编号']||f['门店ID']||f['店铺ID']||'').trim().replace(/\.0$/,'');  // 兼容美团导出 21792871.0 这类浮点ID
 }
 function inAllowList(r){const s=allowIdSet(r.platform);return !s.size||s.has(rowStoreId(r))}
 // ===== 一组负责门店名单（24美团+24闪购，与门店档案48条一致；宁德4家隐藏店不计入）=====
@@ -1755,7 +1755,7 @@ function parseRaw(ws,plat){
     if(!store)continue;
     const fields={};h.head.forEach((k,i)=>{if(k)fields[k]=cleanV(r[i])});
     // 提取门店ID（稳定主键）：美团「门店id」/ 闪购「门店编号」
-    const storeId=cleanV(fields['门店id']||fields['门店编号']||fields['门店ID']||fields['店铺ID']||'').trim();
+    const storeId=cleanV(fields['门店id']||fields['门店编号']||fields['门店ID']||fields['店铺ID']||'').trim().replace(/\.0$/,'');
     out.push({platform:plat,data_date:date,store_name:store,store_id:storeId,fields:JSON.stringify(fields)});
   }
   return{recs:out,platGuess,diag:'表头在第'+(h.hi+1)+'行，日期列='+h.head[h.di]+'，门店列='+h.head[h.si]+'，解析'+out.length+'行，识别平台='+platGuess};
@@ -1869,34 +1869,43 @@ async function writeRawOneGrp(recs,plat){
       }
       await loadRawOnly();
     }
+    const normK=s=>String(s||'').replace(/（/g,'(').replace(/）/g,')').trim();
     let ok=0,fail=0;const tot=recs.length;
+    const writeRows=[];  // 实际写入的行（店名已对齐），自检据此核对，避免店名写法差异误报
     for(const r of recs){
       try{
         const q=`platform=eq.${plat}&data_date=eq.${r.data_date}&store_name=eq.${encodeURIComponent(r.store_name)}`;
         const ex=await api('wy_raw_data?'+q+'&select=id');
         if(ex.length)await api('wy_raw_data?id=eq.'+ex[0].id,{method:'PATCH',body:JSON.stringify({fields:r.fields,uploaded_by:me.name})});
         else await api('wy_raw_data',{method:'POST',body:JSON.stringify({platform:r.platform,data_date:r.data_date,store_name:r.store_name,fields:r.fields,uploaded_by:me.name})});
-        ok++;
+        ok++;writeRows.push(r);
       }catch(e){fail++}
       if((ok+fail)%50===0)toast(`正在写入 ${curGrp} ${plat}：${ok+fail}/${tot} 行…`);
     }
-    await loadRawOnly();
-    // ===== 上传后落库自检：逐日期核对云端实际行数 vs 本批应写行数 =====
-    {
-      const normK=s=>String(s||'').replace(/（/g,'(').replace(/）/g,')').trim();
-      const short=[];
-      for(const d of dates){
-        const want=new Set([...fileByDate[d]].map(normK));
-        const got=new Set(rawData.filter(r=>r.platform===plat&&r.data_date===d).map(r=>normK(r.store_name)));
-        const miss=[...want].filter(n=>!got.has(n));
-        if(miss.length)short.push({d,want:want.size,miss:miss.length,names:miss.slice(0,5)});
-      }
-      if(short.length){
-        const detail=short.map(x=>`${x.d.slice(5)} 缺${x.miss}/${x.want}家（${x.names.join('、')}${x.miss>5?'…':''}）`).join('\n');
-        alert(`⚠️ ${curGrp} ${plat} 上传自检未通过：以下日期门店数不足，看板数据会偏低！\n\n${detail}\n\n（本次已写入 ok=${ok} 行，失败=${fail} 行）`);
+    // ===== 上传后落库自检：按【实际写入的 日期|店名】逐条核对，真缺则自动补写一次 =====
+    let retryOk=0,stillMiss=[];
+    for(let round=0;round<2;round++){
+      await loadRawOnly();
+      const got=new Set(rawData.filter(r=>r.platform===plat).map(r=>r.data_date+'|'+normK(r.store_name)));
+      stillMiss=writeRows.filter(r=>!got.has(r.data_date+'|'+normK(r.store_name)));
+      if(!stillMiss.length)break;
+      if(round===0){  // 第二轮补写
+        for(const r of stillMiss){
+          try{
+            const q=`platform=eq.${plat}&data_date=eq.${r.data_date}&store_name=eq.${encodeURIComponent(r.store_name)}`;
+            const ex=await api('wy_raw_data?'+q+'&select=id');
+            if(ex.length)await api('wy_raw_data?id=eq.'+ex[0].id,{method:'PATCH',body:JSON.stringify({fields:r.fields,uploaded_by:me.name})});
+            else await api('wy_raw_data',{method:'POST',body:JSON.stringify({platform:r.platform,data_date:r.data_date,store_name:r.store_name,fields:r.fields,uploaded_by:me.name})});
+            retryOk++;
+          }catch(e){}
+        }
       }
     }
-    return{ok,fail,renamed,byId};
+    if(stillMiss.length){
+      const detail=stillMiss.slice(0,8).map(x=>`${x.data_date.slice(5)} ${x.store_name}`).join('、');
+      alert(`⚠️ ${curGrp} ${plat} 上传自检未通过：以下 ${stillMiss.length} 行补写后仍未落库，看板会缺数据！\n\n${detail}${stillMiss.length>8?'…':''}\n\n（本次写入 ok=${ok} 行，失败=${fail} 行，自动补写 ${retryOk} 行）`);
+    }
+    return{ok:ok+retryOk,fail,renamed,byId};
 }
 
 // ---------- 上传闪购评分明细表（全店快照 → wy_score_detail） ----------
@@ -4233,7 +4242,7 @@ function storeIdMap(plat){
   for(const r of rawData){
     if(r.platform!==plat)continue;
     const f=rowFields(r);
-    const id=String(mkField(f)||'').trim();
+    const id=String(mkField(f)||'').trim().replace(/\.0$/,'');
     if(id&&r.store_name&&!map[id])map[id]=r.store_name;  // 同一ID取首次出现
   }
   return map;
