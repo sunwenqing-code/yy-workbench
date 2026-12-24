@@ -319,7 +319,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.7</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.8</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -642,14 +642,21 @@ const GRPS=['一组','二组'];
 const GRP_PFX={'一组':'wy_','二组':'wy2_'};  // 统一登录后仅用于双写切表名前缀
 // 只拉目标组 raw_data（轻量，不触发整页渲染），按该组名单过滤作校验基准
 async function loadRawOnly(){
-  let allRows=[];
-  for(let off=0;off<20000;off+=1000){
-    const part=await api(`wy_raw_data?select=platform,data_date,store_name,fields,uploaded_by,created_at&order=data_date&limit=1000&offset=${off}`);
-    allRows=allRows.concat(part);
-    if(part.length<1000)break;
-  }
-  rawData=allRows.filter(r=>allowIdSetOf(curGrp,r.platform).has(rowStoreId(r)));
+  const pfx=PFX,COLS='platform,data_date,store_name,fields,uploaded_by,created_at';
+  const firstRaw=await fetchRawPagesRaw(pfx,COLS);
+  rawData=firstRaw.filter(r=>allowIdSetOf(curGrp,r.platform).has(rowStoreId(r)));
   rawData.forEach(rowFields);
+}
+// 并发分页拉全量 raw_data（先 count=exact 拿总数，再并发拉剩余页；2个RTT替代逐页串行）
+async function fetchRawPagesRaw(pfx,COLS){
+  const first=await apiCount(`wy_raw_data?select=${COLS}&order=data_date&limit=1000&offset=0`,pfx);
+  let all=first.rows.slice();
+  if(first.total>1000){
+    const offs=[];for(let off=1000;off<first.total&&off<20000;off+=1000)offs.push(off);
+    const parts=await Promise.all(offs.map(off=>api(`wy_raw_data?select=${COLS}&order=data_date&limit=1000&offset=${off}`,{},pfx).catch(()=>[])));
+    parts.forEach(p=>all=all.concat(p));
+  }
+  return all;
 }
 // 临时切到指定组上下文执行 fn，结束后恢复；确保该组 token 可用
 async function withGrp(grp,fn){
@@ -789,13 +796,12 @@ async function fetchGroupSnap(){
   const g=curGrp, pfx=PFX;
   const PERM_COLS=PERMS.map(p=>p.k).join(',');
   const RAW_COLS='platform,data_date,store_name,fields,uploaded_by,created_at';
-  const [a,t,st,mb,raw1,bd,sc,mt,dg]=await Promise.all([
+  const [a,t,st,mb,raw1,sc,mt,dg]=await Promise.all([
     api('wy_actions?order=act_date.desc&limit=5000',{},pfx).catch(()=>[]),
     api('wy_todos?order=due_date&limit=5000',{},pfx).catch(()=>[]),
     api('wy_stores?order=store_name',{},pfx).catch(()=>[]),
     api('wy_members?select=name,role,stores,scope,active,'+PERM_COLS,{},pfx).catch(()=>null),
     apiCount('wy_raw_data?select='+RAW_COLS+'&order=data_date&limit=1000&offset=0',pfx),
-    api('wy_board_data?select=sheet_name,data,uploaded_by,updated_at',{},pfx).catch(()=>[]),
     api('wy_score_detail?select=store_id,store_name,city,comp_score,taste_score,taste_detail,pack_score,pack_detail,rebate_score,rebate_rate,food_score,msg_score,msg_rate,svc_score',{},pfx).catch(()=>null),
     api('wy_mt_score?select=store_id,store_name,city,comp_score,quality_score,service_score,taste_score,pack_score,rebate_score,rebate_rate,food_score,food_rate,msg_score,msg_rate,svc_score,svc_rate,old_score,review_cnt',{},pfx).catch(()=>null),
     api('wy_diag_status?select=platform,store_name,status,actor,updated_at&limit=1000',{},pfx).catch(()=>[]),
@@ -815,19 +821,21 @@ async function fetchGroupSnap(){
   }
   return {grp:g,acts:a,todos:t,stores:st,members:mb2,
     rawData:g==='二组'?allRows.filter(inAllowList):allRows,
-    boardRows:bd,scoreRows:sc,mtScoreRows:mt,diagRows:dg};
+    scoreRows:sc,mtScoreRows:mt,diagRows:dg};
 }
 // 把快照落到全局并渲染（首次加载与切组命中缓存共用）
 function hydrateSnap(s){
   acts=s.acts;todos=s.todos;stores=s.stores;members=s.members;rawData=s.rawData;
   rawData.forEach(rowFields);  // 预解析每行 fields 并缓存，筛选/渲染零重复 parse
   resetArchWhite();  // 原始数据/档案变了，重建门店档案白名单
-  boardSnap={};
-  (s.boardRows||[]).forEach(r=>{try{boardSnap[r.sheet_name]=typeof r.data==='string'?JSON.parse(r.data):r.data}catch(e){}});
+  // 右上角显示当前数据源最新日期（board_data 已废弃，不再提示「需跑一次 SQL」）
   const bu=$('boardUpdated');
-  if(bu)bu.textContent=(s.boardRows&&s.boardRows.length)
-    ?'分析数据更新：'+new Date(Math.max(...s.boardRows.map(r=>new Date(r.updated_at).getTime()))).toLocaleString('zh-CN')
-    :'分析快照表未建（需跑一次 SQL）';
+  if(bu){
+    const ds=[...new Set(rawData.filter(r=>r.platform==='美团').map(r=>r.data_date))].sort();
+    const gs=[...new Set(rawData.filter(r=>r.platform==='闪购').map(r=>r.data_date))].sort();
+    const mx=[ds[ds.length-1],gs[gs.length-1]].filter(Boolean).sort().pop();
+    bu.textContent=mx?('数据截至 '+mx):'';
+  }
   scoreData=(s.scoreRows||[]).map(r=>[r.store_id,r.store_name,r.city,r.comp_score,r.taste_score,r.taste_detail,r.pack_score,r.pack_detail,r.rebate_score,r.rebate_rate,r.food_score,r.msg_score,r.msg_rate,r.svc_score]);
   if(curGrp==='二组'&&ALLOW_SG_IDS.size)scoreData=scoreData.filter(r=>ALLOW_SG_IDS.has(String(r[0]).trim()));
   mtScoreData=(s.mtScoreRows||[]).map(r=>[r.store_id,r.store_name,r.city,r.comp_score,r.quality_score,r.service_score,r.taste_score,r.pack_score,r.rebate_score,r.rebate_rate,r.food_score,r.food_rate,r.msg_score,r.msg_rate,r.svc_score,r.svc_rate,r.old_score,r.review_cnt]);
@@ -850,7 +858,6 @@ function hydrateSnap(s){
 function snapFingerprint(s){
   const last=s.rawData.length?s.rawData[s.rawData.length-1].data_date:'';
   return [s.acts.length,s.todos.length,s.stores.length,s.rawData.length,last,
-    (s.boardRows||[]).map(r=>r.updated_at).join(','),
     (s.scoreRows||[]).length,(s.mtScoreRows||[]).length,(s.diagRows||[]).length].join('|');
 }
 async function loadAll(silent=false){
@@ -883,7 +890,7 @@ function subscribe(){
   try{sb.removeAllChannels()}catch(e){}
   // 合并为 1 个 channel 监听 6 张表：握手从 6 次降到 1 次，切组更快
   const ch=sb.channel('ch-'+curGrp);
-  ['actions','todos','stores','raw_data','board_data','diag_status'].forEach(x=>{
+  ['actions','todos','stores','raw_data','diag_status'].forEach(x=>{
     const t=PFX+x;
     ch.on('postgres_changes',{event:'*',schema:'public',table:t},()=>{
       if(bulkBusy)return;  // 批量删除/导入期间跳过，结束后统一刷新一次
@@ -1870,17 +1877,29 @@ async function writeRawOneGrp(recs,plat){
       await loadRawOnly();
     }
     const normK=s=>String(s||'').replace(/（/g,'(').replace(/）/g,')').trim();
-    let ok=0,fail=0;const tot=recs.length;
-    const writeRows=[];  // 实际写入的行（店名已对齐），自检据此核对，避免店名写法差异误报
-    for(const r of recs){
-      try{
-        const q=`platform=eq.${plat}&data_date=eq.${r.data_date}&store_name=eq.${encodeURIComponent(r.store_name)}`;
-        const ex=await api('wy_raw_data?'+q+'&select=id');
-        if(ex.length)await api('wy_raw_data?id=eq.'+ex[0].id,{method:'PATCH',body:JSON.stringify({fields:r.fields,uploaded_by:me.name})});
-        else await api('wy_raw_data',{method:'POST',body:JSON.stringify({platform:r.platform,data_date:r.data_date,store_name:r.store_name,fields:r.fields,uploaded_by:me.name})});
-        ok++;writeRows.push(r);
-      }catch(e){fail++}
-      if((ok+fail)%50===0)toast(`正在写入 ${curGrp} ${plat}：${ok+fail}/${tot} 行…`);
+    // 同日期同店名去重（保留最后一行，避免批量 upsert 同键报错）
+    const dedup=new Map();
+    recs.forEach(r=>dedup.set(r.platform+'|'+r.data_date+'|'+r.store_name,r));
+    const writeRows=[...dedup.values()];  // 实际写入的行（店名已对齐），自检据此核对
+    const tot=writeRows.length;
+    // 批量 upsert：依赖 unique(platform,data_date,store_name)，一次请求写整批，替代逐行「先查再 PATCH/POST」
+    const upsertChunk=async(chunk)=>{
+      const body=chunk.map(r=>({platform:r.platform,data_date:r.data_date,store_name:r.store_name,fields:r.fields,uploaded_by:me.name}));
+      await api('wy_raw_data?on_conflict=platform,data_date,store_name',{
+        method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(body)});
+    };
+    const writeOneByOne=async(r)=>{
+      const q=`platform=eq.${plat}&data_date=eq.${r.data_date}&store_name=eq.${encodeURIComponent(r.store_name)}`;
+      const ex=await api('wy_raw_data?'+q+'&select=id');
+      if(ex.length)await api('wy_raw_data?id=eq.'+ex[0].id,{method:'PATCH',body:JSON.stringify({fields:r.fields,uploaded_by:me.name})});
+      else await api('wy_raw_data',{method:'POST',body:JSON.stringify({platform:r.platform,data_date:r.data_date,store_name:r.store_name,fields:r.fields,uploaded_by:me.name})});
+    };
+    let ok=0,fail=0;const BATCH=120;
+    for(let i=0;i<writeRows.length;i+=BATCH){
+      const chunk=writeRows.slice(i,i+BATCH);
+      try{await upsertChunk(chunk);ok+=chunk.length}
+      catch(e){for(const r of chunk){try{await writeOneByOne(r);ok++}catch(e2){fail++}}}  // 整批失败则回退逐行，不丢数据
+      toast(`正在写入 ${curGrp} ${plat}：${Math.min(ok+fail,tot)}/${tot} 行…`);
     }
     // ===== 上传后落库自检：按【实际写入的 日期|店名】逐条核对，真缺则自动补写一次 =====
     let retryOk=0,stillMiss=[];
@@ -1889,15 +1908,11 @@ async function writeRawOneGrp(recs,plat){
       const got=new Set(rawData.filter(r=>r.platform===plat).map(r=>r.data_date+'|'+normK(r.store_name)));
       stillMiss=writeRows.filter(r=>!got.has(r.data_date+'|'+normK(r.store_name)));
       if(!stillMiss.length)break;
-      if(round===0){  // 第二轮补写
-        for(const r of stillMiss){
-          try{
-            const q=`platform=eq.${plat}&data_date=eq.${r.data_date}&store_name=eq.${encodeURIComponent(r.store_name)}`;
-            const ex=await api('wy_raw_data?'+q+'&select=id');
-            if(ex.length)await api('wy_raw_data?id=eq.'+ex[0].id,{method:'PATCH',body:JSON.stringify({fields:r.fields,uploaded_by:me.name})});
-            else await api('wy_raw_data',{method:'POST',body:JSON.stringify({platform:r.platform,data_date:r.data_date,store_name:r.store_name,fields:r.fields,uploaded_by:me.name})});
-            retryOk++;
-          }catch(e){}
+      if(round===0){  // 第二轮补写（同样批量）
+        for(let i=0;i<stillMiss.length;i+=BATCH){
+          const chunk=stillMiss.slice(i,i+BATCH);
+          try{await upsertChunk(chunk);retryOk+=chunk.length}
+          catch(e){for(const r of chunk){try{await writeOneByOne(r);retryOk++}catch(e2){}}}
         }
       }
     }
