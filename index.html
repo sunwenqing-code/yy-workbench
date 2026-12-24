@@ -319,7 +319,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.10</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.11</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -2995,6 +2995,8 @@ let _boardResetScroll=false;  // 切组/切平台/清空筛选时归零；排序
 function renderBoard(){
   const el=$('boardContent');if(!el)return;
   const keepL=el.scrollLeft,keepT=el.scrollTop;  // 排序/筛选重绘前后保留横向+纵向滚动，避免跳回最左
+  // 每个板块内层 .tbl-wrap 也是横向滚动容器，重绘会被整个销毁，按板块名记住各自位置
+  const keepWraps={};el.querySelectorAll('.tbl-wrap[data-tbl]').forEach(w=>{keepWraps[w.dataset.tbl]=[w.scrollLeft,w.scrollTop]});
   const sb=$('clearSortBtn');if(sb)sb.classList.toggle('hidden',!sortState.metric);
   const rows=rawData.filter(r=>r.platform===curPlat);
   if(!rows.length){el.className='empty';el.innerHTML='<div style="padding:30px">还没有'+curPlat+'数据源<br><br>点上方「上传'+curPlat+'原始数据」，选平台后台导出的 Excel/CSV</div>';return}
@@ -3050,7 +3052,7 @@ function renderBoard(){
       return `<th class="${isSorted?'col-sorted':''}"><div class="th-inner"><span class="th-name ${isSorted?'sort-active':''}" onclick="sortBy('${esc(d.n)}')" title="点击切换：降序 → 升序 → 取消排序">${star}${esc(d.n)}${wt}${arrow}</span><span class="trend-btn" data-m="${esc(d.n)}" data-s="__ALL__" title="查看「${esc(d.n)}」近几天折线趋势（合计）"><svg width="11" height="11" viewBox="0 0 12 12"><path d="M1 9L4.2 5.5L6.5 7.5L11 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><select class="col-filter" title="筛选/按环比排序" onchange="setColFilter('${esc(d.n)}',this.value)">${opt('all','全部','all')}<option disabled>── 筛选 ──</option>${opt('bad','环比降','bad')}${opt('good','环比升','good')}${opt('zero','值为0','zero')}<option disabled>── 按环比排序 ──</option>${opt('sortdown','↓ 跌最多在前','sortdown')}${opt('sortup','↑ 涨最多在前','sortup')}</select></div><span class="th-sub">值/${period}环比</span></th>`;
     };
     const hasGroups=gdefs.some(d=>d.g);   // 有 g 字段的板块（美团体验分析）启用两级分组表头
-    html+='<div class="tbl-wrap"><table class="mod-table"><thead>';
+    html+=`<div class="tbl-wrap" data-tbl="${esc(grp.name)}"><table class="mod-table"><thead>`;
     const idHead=`<th class="id-col"${hasGroups?' rowspan="2"':''}>商家ID<br><span style="font-size:10px;font-weight:400;color:var(--muted)">${curPlat==='闪购'?'门店编号':'门店id'}</span></th><th class="name-col"${hasGroups?' rowspan="2"':''}>门店</th>`;
     if(hasGroups){
       // 一级分组行：同 g 连续合并，按官方考核逻辑着色
@@ -3108,7 +3110,15 @@ function renderBoard(){
   html+=renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds);
   el.className='';el.innerHTML=html;
   if(_boardResetScroll){el.scrollLeft=0;el.scrollTop=0;_boardResetScroll=false}
-  else{el.scrollLeft=keepL;el.scrollTop=keepT}
+  else{
+    const restore=()=>{
+      if(el.scrollLeft!==keepL)el.scrollLeft=keepL;
+      if(el.scrollTop!==keepT)el.scrollTop=keepT;
+      el.querySelectorAll('.tbl-wrap[data-tbl]').forEach(w=>{const p=keepWraps[w.dataset.tbl];if(p){if(w.scrollLeft!==p[0])w.scrollLeft=p[0];if(w.scrollTop!==p[1])w.scrollTop=p[1]}});
+    };
+    restore();
+    requestAnimationFrame(restore);  // 布局算完后再兜一次，避免 scrollLeft 被夹回 0
+  }
 }
 // 诊断清单「其他下滑指标」分组：1流量漏斗 2店铺分/评价/商品 3补贴率；排除佣金/技术服务费
 function diagGroup(name){
@@ -3288,7 +3298,7 @@ function renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds){
     <div class="board-filters" style="margin:8px 0;background:#fff7ed;border:0;padding:0"><div class="fgroup"><label>优先级</label><div style="display:flex;gap:3px">${lvlBtns}</div></div><div class="fgroup"><label>诊断状态</label><select onchange="setPriFilter('status',this.value)" style="padding:3px 6px;font-size:11px">${statusOpts}</select></div><div class="fgroup"><label>跌幅门槛</label><select onchange="setPriFilter('minDrop',+this.value)" style="padding:3px 6px;font-size:11px">${dropOpts}</select></div></div>`;
   if(!view.length)return h+'<div class="diag-note">当前筛选条件下没有符合条件的商家，试试放宽筛选。</div></div>';
   h+=`<div class="diag-note" style="margin-bottom:10px">当前按<b>${modeLabel[priSort.mode]}</b>${priSort.dir==='desc'?'从高到低':'从低到高'}排列。核心看<b>有效订单 + 营收收入</b>，排名列同时给「环比榜/影响榜」。点「去诊断」带入当前日期与周期。</div>`;
-  h+='<div class="tbl-wrap"><table class="mod-table"><thead><tr><th>优先级</th><th>环比榜/影响榜</th><th>平台</th><th class="store-col">门店</th><th>有效订单</th><th>'+esc(revName)+'</th><th>'+(curPlat==='美团'?'综合体验分':'店铺评分')+'</th><th>其他下滑指标（流量漏斗 → 店铺评价商品 → 补贴率）</th><th>诊断状态</th><th>操作</th></tr></thead><tbody>';
+  h+='<div class="tbl-wrap" data-tbl="__diag__"><table class="mod-table"><thead><tr><th>优先级</th><th>环比榜/影响榜</th><th>平台</th><th class="store-col">门店</th><th>有效订单</th><th>'+esc(revName)+'</th><th>'+(curPlat==='美团'?'综合体验分':'店铺评分')+'</th><th>其他下滑指标（流量漏斗 → 店铺评价商品 → 补贴率）</th><th>诊断状态</th><th>操作</th></tr></thead><tbody>';
   const grpName={1:'流量',2:'店铺/评价/商品',3:'补贴率',4:'其他'};
   view.forEach((x,i)=>{
     // 按分组排序：组1→2→3→4，组内按严重度
