@@ -319,7 +319,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.5</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.6</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -639,7 +639,6 @@ const SUPA_URL='https://hlqlpbzouoifqbdzeojr.supabase.co';
 let curGrp='一组';  // '一组' | '二组'
 let PFX='wy_', HDR='x-wy-token';
 const GRPS=['一组','二组'];
-let sessions={};    // { '一组':{me,sb}, '二组':{me,sb} } 内存缓存，切组免重复登录
 const GRP_PFX={'一组':'wy_','二组':'wy2_'};  // 统一登录后仅用于双写切表名前缀
 // 只拉目标组 raw_data（轻量，不触发整页渲染），按该组名单过滤作校验基准
 async function loadRawOnly(){
@@ -676,12 +675,24 @@ function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show')
 function errmsg(e){let m=(e&&e.message)||String(e||'');try{const j=JSON.parse(m);if(j.message)m=j.message}catch(_){}if(/23514|check_violation|violates check constraint/i.test(m))return '这个值系统不允许，请刷新页面后重试';return m.slice(0,120)}
 function hd(){return {'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json',[HDR]:me?(me.token||''):'','Prefer':'return=representation'}}
 
-async function api(table,opts={}){
-  if(table.startsWith('wy_')&&!/^wy_members(\?|$)/.test(table))table=PFX+table.slice(3);  // 业务表按组切；账号源统一固定 wy_members
+async function api(table,opts={},pfxOverride){
+  const p=pfxOverride||PFX;
+  if(table.startsWith('wy_')&&!/^wy_members(\?|$)/.test(table))table=p+table.slice(3);  // 业务表按组切；账号源统一固定 wy_members
   if(opts.method&&opts.method!=='GET')selfWriteUntil=Date.now()+2500;
-  const r=await fetch(SUPA_URL+'/rest/v1/'+table,{headers:hd(),...opts});
+  const {headers:exH,...rest}=opts;
+  const r=await fetch(SUPA_URL+'/rest/v1/'+table,{...rest,headers:{...hd(),...(exH||{})}});
   if(!r.ok){const e=await r.text();throw new Error(e.slice(0,200))}
   const txt=await r.text();return txt?JSON.parse(txt):[];
+}
+// 带 total 行数返回（用于 raw_data 并发分页，避免逐页串行等待）
+async function apiCount(table,pfxOverride){
+  const p=pfxOverride||PFX;
+  if(table.startsWith('wy_')&&!/^wy_members(\?|$)/.test(table))table=p+table.slice(3);
+  const r=await fetch(SUPA_URL+'/rest/v1/'+table,{headers:{...hd(),'Prefer':'count=exact'}});
+  if(!r.ok)throw new Error((await r.text()).slice(0,200));
+  const cr=r.headers.get('content-range')||'';
+  const total=Number((cr.split('/')[1]||'0'));
+  return {rows:await r.json(),total:isFinite(total)?total:0};
 }
 async function login(){
   try{
@@ -694,7 +705,6 @@ async function login(){
         can_batch_import:res.can_batch_import===true,can_export:res.can_export===true,
         can_manage_others:res.can_manage_others===true,can_assign_others:res.can_assign_others===true};
     sb=supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:{[HDR]:(me.token||'')}}});
-    sessions[curGrp]={me,sb};
     $('login').classList.add('hidden');$('app').classList.remove('hidden');
     applyMeUI();
     await loadAll(); subscribe();
@@ -736,17 +746,26 @@ function resetGroupLocal(){
   scoreData=[];mtScoreData=[];boardUpdatedInit&&boardUpdatedInit();
 }
 function boardUpdatedInit(){const b=$('boardUpdated');if(b)b.textContent=''}
+// 两组数据内存缓存：切组秒开，后台静默刷新；退出登录清空
+let grpCache={};
+const GRP_CACHE_TTL=15*60*1000;
 async function switchGroup(g){
   if(g!=='一组'&&g!=='二组')return;
   if(g===curGrp)return;
-  try{if(sb)await sb.removeAllChannels()}catch(e){}
+  try{if(sb)sb.removeAllChannels()}catch(e){}  // 不 await，避免订阅退订阻塞切组
   curGrp=g;PFX=g==='二组'?'wy2_':'wy_';  // 令牌头统一 x-wy-token
   try{localStorage.setItem('wy_cur_group',g)}catch(e){}
   syncGroupUI();resetGroupLocal();
   if(me){
-    // 一份账号打通两组：同一身份直接重载新组数据，无需再登录
+    // 一份账号打通两组：命中内存缓存立即渲染，后台再静默刷新
     $('login').classList.add('hidden');$('app').classList.remove('hidden');
     applyMeUI();updateUndoUI();
+    const hit=grpCache[g];
+    if(hit){
+      hydrateSnap(hit.snap);
+      subscribe();
+      if(Date.now()-hit.ts<GRP_CACHE_TTL){loadAll(true).catch(()=>{});return}
+    }
     await loadAll();subscribe();
   }else{
     // 未登录：登录页只切标题，不重载
@@ -765,66 +784,87 @@ function applyMeUI(){
   $('addStore').style.display=$('importStores').style.display=meCan('can_manage_stores')?'':'none';
 }
 let loadAllSeq=0;  // 并发锁：只认最后一次 loadAll 的结果，防止多次并发加载叠加导致数据翻倍
-async function loadAll(){
-  const seq=++loadAllSeq;
-  try{
-    const [a,t,st,mb]=await Promise.all([api('wy_actions?order=act_date.desc&limit=5000'),api('wy_todos?order=due_date&limit=5000'),api('wy_stores?order=store_name'),api('wy_members?select=name,role,stores,scope,active')]);
-    if(seq!==loadAllSeq)return;  // 已有更新的加载在跑，丢弃这次结果
-    // 功能权限单独取：补丁未跑时字段不存在，静默降级为全员无权限，不影响主流程
+// 拉取一组完整快照：第一波所有表并行(1个RTT) + raw_data 剩余页并发(1个RTT)，前缀锁定避免中途切组串数据
+async function fetchGroupSnap(){
+  const g=curGrp, pfx=PFX;
+  const PERM_COLS=PERMS.map(p=>p.k).join(',');
+  const RAW_COLS='platform,data_date,store_name,fields,uploaded_by,created_at';
+  const [a,t,st,mb,raw1,bd,sc,mt,dg]=await Promise.all([
+    api('wy_actions?order=act_date.desc&limit=5000',{},pfx).catch(()=>[]),
+    api('wy_todos?order=due_date&limit=5000',{},pfx).catch(()=>[]),
+    api('wy_stores?order=store_name',{},pfx).catch(()=>[]),
+    api('wy_members?select=name,role,stores,scope,active,'+PERM_COLS,{},pfx).catch(()=>null),
+    apiCount('wy_raw_data?select='+RAW_COLS+'&order=data_date&limit=1000&offset=0',pfx),
+    api('wy_board_data?select=sheet_name,data,uploaded_by,updated_at',{},pfx).catch(()=>[]),
+    api('wy_score_detail?select=store_id,store_name,city,comp_score,taste_score,taste_detail,pack_score,pack_detail,rebate_score,rebate_rate,food_score,msg_score,msg_rate,svc_score',{},pfx).catch(()=>null),
+    api('wy_mt_score?select=store_id,store_name,city,comp_score,quality_score,service_score,taste_score,pack_score,rebate_score,rebate_rate,food_score,food_rate,msg_score,msg_rate,svc_score,svc_rate,old_score,review_cnt',{},pfx).catch(()=>null),
+    api('wy_diag_status?select=platform,store_name,status,actor,updated_at&limit=1000',{},pfx).catch(()=>[]),
+  ]);
+  // 权限字段兼容：补丁未跑时整列不存在 → 降级重查基础字段，全员无权限
+  let mb2=mb;
+  if(!mb2){
     const zero={};PERMS.forEach(p=>zero[p.k]=false);
-    let mb2=mb.map(x=>({...x,...zero}));
-    try{
-      const cols='name,'+PERMS.map(p=>p.k).join(',');
-      const flags=await api('wy_members?select='+cols);
-      if(seq!==loadAllSeq)return;
-      const fm={};flags.forEach(x=>{const o={};PERMS.forEach(p=>o[p.k]=x[p.k]===true);fm[x.name]=o});
-      mb2=mb.map(x=>({...x,...(fm[x.name]||zero)}));
-    }catch(e){/* 字段不存在：保持默认 false */}
-    acts=a;todos=t;stores=st;members=mb2;
-    // Supabase 单次最多返回1000行，分页拉取全量；用局部数组避免并发叠加
-    let allRows=[];
-    for(let off=0;off<20000;off+=1000){
-      const part=await api(`wy_raw_data?select=platform,data_date,store_name,fields,uploaded_by,created_at&order=data_date&limit=1000&offset=${off}`);
-      if(seq!==loadAllSeq)return;  // 中途被新加载取代，立即停止
-      allRows=allRows.concat(part);
-      if(part.length<1000)break;
-    }
-    rawData=curGrp==='二组'?allRows.filter(inAllowList):allRows;
-    rawData.forEach(rowFields);  // 预解析每行 fields 并缓存，筛选/渲染零重复 parse
-    resetArchWhite();  // 原始数据/档案变了，重建门店档案白名单
-    // 分析快照表可能未建，单独容错，不影响其他模块
-    boardSnap={};
-    try{
-      const bd=await api('wy_board_data?select=sheet_name,data,uploaded_by,updated_at');
-      bd.forEach(r=>{try{boardSnap[r.sheet_name]=typeof r.data==='string'?JSON.parse(r.data):r.data}catch(e){}});
-      if(bd.length){const ts=Math.max(...bd.map(r=>new Date(r.updated_at).getTime()));$('boardUpdated').textContent='分析数据更新：'+new Date(ts).toLocaleString('zh-CN')}
-    }catch(e){$('boardUpdated').textContent='分析快照表未建（需跑一次 SQL）'}
-    // 评分明细表：云端有则用云端，否则用内置28店快照（表未建也不影响功能）
-    scoreData=[];
-    try{
-      const sc=await api('wy_score_detail?select=store_id,store_name,city,comp_score,taste_score,taste_detail,pack_score,pack_detail,rebate_score,rebate_rate,food_score,msg_score,msg_rate,svc_score');
-      if(seq!==loadAllSeq)return;
-      scoreData=sc.map(r=>[r.store_id,r.store_name,r.city,r.comp_score,r.taste_score,r.taste_detail,r.pack_score,r.pack_detail,r.rebate_score,r.rebate_rate,r.food_score,r.msg_score,r.msg_rate,r.svc_score]);
-      if(curGrp==='二组'&&ALLOW_SG_IDS.size)scoreData=scoreData.filter(r=>ALLOW_SG_IDS.has(String(r[0]).trim()));
-    }catch(e){/* 表未建：用内置快照 */}
-    // 美团评分明细表：云端有则用云端，否则用内置快照（表未建也不影响功能）
-    mtScoreData=[];
-    try{
-      const ms=await api('wy_mt_score?select=store_id,store_name,city,comp_score,quality_score,service_score,taste_score,pack_score,rebate_score,rebate_rate,food_score,food_rate,msg_score,msg_rate,svc_score,svc_rate,old_score,review_cnt');
-      if(seq!==loadAllSeq)return;
-      mtScoreData=ms.map(r=>[r.store_id,r.store_name,r.city,r.comp_score,r.quality_score,r.service_score,r.taste_score,r.pack_score,r.rebate_score,r.rebate_rate,r.food_score,r.food_rate,r.msg_score,r.msg_rate,r.svc_score,r.svc_rate,r.old_score,r.review_cnt]);
-      if(curGrp==='二组'&&ALLOW_MT_IDS.size)mtScoreData=mtScoreData.filter(r=>ALLOW_MT_IDS.has(String(r[0]).trim()));
-    }catch(e){/* 表未建：用内置快照 */}
-    resetScoreOvrIdx();  // 评分表数据变了，重建门店匹配索引
-    loadRawMeta();
-    // 诊断页初始化放在数据加载完成的同一 try 内，确保一定执行
-    try{initDiag('美团');initDiag('闪购')}catch(e){console.error('诊断初始化失败',e)}
-  }catch(e){if(seq===loadAllSeq)toast('加载失败：'+e.message.slice(0,80))}
-  if(seq!==loadAllSeq)return;  // 被新加载取代：不渲染旧结果
+    try{mb2=(await api('wy_members?select=name,role,stores,scope,active',{},pfx)).map(x=>({...x,...zero}))}
+    catch(e){mb2=[]}
+  }
+  let allRows=raw1.rows.slice();
+  if(raw1.total>1000){
+    const offs=[];for(let off=1000;off<raw1.total&&off<20000;off+=1000)offs.push(off);
+    const parts=await Promise.all(offs.map(off=>api(`wy_raw_data?select=${RAW_COLS}&order=data_date&limit=1000&offset=${off}`,{},pfx).catch(()=>[])));
+    parts.forEach(p=>allRows=allRows.concat(p));
+  }
+  return {grp:g,acts:a,todos:t,stores:st,members:mb2,
+    rawData:g==='二组'?allRows.filter(inAllowList):allRows,
+    boardRows:bd,scoreRows:sc,mtScoreRows:mt,diagRows:dg};
+}
+// 把快照落到全局并渲染（首次加载与切组命中缓存共用）
+function hydrateSnap(s){
+  acts=s.acts;todos=s.todos;stores=s.stores;members=s.members;rawData=s.rawData;
+  rawData.forEach(rowFields);  // 预解析每行 fields 并缓存，筛选/渲染零重复 parse
+  resetArchWhite();  // 原始数据/档案变了，重建门店档案白名单
+  boardSnap={};
+  (s.boardRows||[]).forEach(r=>{try{boardSnap[r.sheet_name]=typeof r.data==='string'?JSON.parse(r.data):r.data}catch(e){}});
+  const bu=$('boardUpdated');
+  if(bu)bu.textContent=(s.boardRows&&s.boardRows.length)
+    ?'分析数据更新：'+new Date(Math.max(...s.boardRows.map(r=>new Date(r.updated_at).getTime()))).toLocaleString('zh-CN')
+    :'分析快照表未建（需跑一次 SQL）';
+  scoreData=(s.scoreRows||[]).map(r=>[r.store_id,r.store_name,r.city,r.comp_score,r.taste_score,r.taste_detail,r.pack_score,r.pack_detail,r.rebate_score,r.rebate_rate,r.food_score,r.msg_score,r.msg_rate,r.svc_score]);
+  if(curGrp==='二组'&&ALLOW_SG_IDS.size)scoreData=scoreData.filter(r=>ALLOW_SG_IDS.has(String(r[0]).trim()));
+  mtScoreData=(s.mtScoreRows||[]).map(r=>[r.store_id,r.store_name,r.city,r.comp_score,r.quality_score,r.service_score,r.taste_score,r.pack_score,r.rebate_score,r.rebate_rate,r.food_score,r.food_rate,r.msg_score,r.msg_rate,r.svc_score,r.svc_rate,r.old_score,r.review_cnt]);
+  if(curGrp==='二组'&&ALLOW_MT_IDS.size)mtScoreData=mtScoreData.filter(r=>ALLOW_MT_IDS.has(String(r[0]).trim()));
+  resetScoreOvrIdx();
+  loadRawMeta();
+  // 诊断状态并入快照，不再单独发一次请求
+  try{diagStatus=JSON.parse(localStorage.getItem(PFX+'diag_status')||'{}')}catch(e){diagStatus={}}
+  let dchg=false;
+  (s.diagRows||[]).forEach(r=>{
+    const k=r.platform+'|'+r.store_name, tm=new Date(r.updated_at).toLocaleString('zh-CN');
+    if(!diagStatus[k]||diagStatus[k].t!==tm){diagStatus[k]={s:r.status,t:tm,actor:r.actor||''};dchg=true}
+  });
+  if(dchg)saveDiagStatusLocal();
+  try{initDiag('美团');initDiag('闪购')}catch(e){console.error('诊断初始化失败',e)}
   try{updateRegionDropdowns()}catch(e){}
   renderAll();
   try{renderDiag('美团');renderDiag('闪购')}catch(e){}
-  loadDiagStatus();  // 异步拉云端诊断状态（表未建则静默用本地）
+}
+function snapFingerprint(s){
+  const last=s.rawData.length?s.rawData[s.rawData.length-1].data_date:'';
+  return [s.acts.length,s.todos.length,s.stores.length,s.rawData.length,last,
+    (s.boardRows||[]).map(r=>r.updated_at).join(','),
+    (s.scoreRows||[]).length,(s.mtScoreRows||[]).length,(s.diagRows||[]).length].join('|');
+}
+async function loadAll(silent=false){
+  const seq=++loadAllSeq;
+  try{
+    const snap=await fetchGroupSnap();
+    if(seq!==loadAllSeq)return;  // 已有更新的加载在跑，丢弃这次结果
+    const old=grpCache[snap.grp];
+    grpCache[snap.grp]={snap,ts:Date.now()};
+    if(curGrp!==snap.grp)return;  // 加载期间用户切了组，只更新缓存不覆盖当前视图
+    // 后台静默刷新且数据没变：不重绘，避免打断用户刚做的筛选
+    if(silent&&old&&snapFingerprint(old.snap)===snapFingerprint(snap))return;
+    hydrateSnap(snap);
+  }catch(e){if(seq===loadAllSeq&&!silent)toast('加载失败：'+e.message.slice(0,80))}
 }
 let selfWriteUntil=0, bulkBusy=false;  // 自己写入抑制提示 / 批量操作中暂停 realtime 重载
 // 轻量刷新：只重拉动作/待办两表并渲染相关区域，不碰 rawData/看板/诊断（删除/撤销等高频操作用，秒级）
@@ -841,9 +881,11 @@ async function refreshActionsTodos(){
 }
 function subscribe(){
   try{sb.removeAllChannels()}catch(e){}
+  // 合并为 1 个 channel 监听 6 张表：握手从 6 次降到 1 次，切组更快
+  const ch=sb.channel('ch-'+curGrp);
   ['actions','todos','stores','raw_data','board_data','diag_status'].forEach(x=>{
     const t=PFX+x;
-    sb.channel('ch-'+curGrp+'-'+x).on('postgres_changes',{event:'*',schema:'public',table:t},()=>{
+    ch.on('postgres_changes',{event:'*',schema:'public',table:t},()=>{
       if(bulkBusy)return;  // 批量删除/导入期间跳过，结束后统一刷新一次
       const silent=Date.now()<selfWriteUntil;
       if(x==='diag_status'){loadDiagStatus();if(!silent)toast('诊断状态已同步');return}  // 状态表轻量刷新
@@ -854,8 +896,9 @@ function subscribe(){
         return;
       }
       loadAll();toast('数据已同步更新');
-    }).subscribe();
+    });
   });
+  ch.subscribe();
 }
 function myStores(){return (me.role==='admin'||me.scope==='all')?null:new Set(me.stores)}
 function myStores(){return (me.role==='admin'||me.scope==='all')?null:new Set(me.stores)}
@@ -4618,7 +4661,7 @@ $('loginBtn').onclick=login;
 $('pwdBtn').onclick=openPwdModal;
 $('adminBtn').onclick=openAdminModal;
 $('adminBtn').style.display='none';
-$('logout').onclick=()=>{try{if(sb)sb.removeAllChannels()}catch(e){}sessions={};me=null;sb=null;acts=todos=stores=[];$('app').classList.add('hidden');$('login').classList.remove('hidden');$('loginErr').textContent=''};
+$('logout').onclick=()=>{try{if(sb)sb.removeAllChannels()}catch(e){}grpCache={};me=null;sb=null;acts=todos=stores=[];$('app').classList.add('hidden');$('login').classList.remove('hidden');$('loginErr').textContent=''};
 document.querySelectorAll('header nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('header nav button').forEach(x=>x.classList.remove('on'));
   document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));
