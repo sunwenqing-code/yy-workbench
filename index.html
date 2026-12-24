@@ -319,7 +319,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.8</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.9</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -751,6 +751,7 @@ function resetGroupLocal(){
   ['fCityRegion','dgCity','dsCity','dsCitySg'].forEach(id=>{const e=$(id);if(e)e.value=''});
   sortState={metric:'',dir:'desc'};colFilter={};actionPage=1;boardSnap={};
   scoreData=[];mtScoreData=[];boardUpdatedInit&&boardUpdatedInit();
+  _boardResetScroll=true;
 }
 function boardUpdatedInit(){const b=$('boardUpdated');if(b)b.textContent=''}
 // 两组数据内存缓存：切组秒开，后台静默刷新；退出登录清空
@@ -2351,6 +2352,7 @@ function smPreset(p){
 function onSummaryChange(){renderSummary()}
 function renderSummary(){
   const box=$('summaryContent');if(!box)return;
+  const _smScroll={};['smDailyWrap','smStoreWrap'].forEach(id=>{const e=document.getElementById(id);if(e)_smScroll[id]=[e.scrollLeft,e.scrollTop]});
   const dates=smDates(),period=$('smPeriod').value,prevDates=smShift(dates,period);
   if(!dates.length){box.innerHTML='<div class="empty" style="padding:30px">该范围没有数据</div>';return}
   // 平台对比：三张卡片（美团/淘宝闪购/合计），数字+环比+绝对值变化
@@ -2413,7 +2415,7 @@ function renderSummary(){
     const v=r.c[g.k];return {v,mom:mcmp(g,v,r[momKey][g.k])};
   });
   html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">每日明细 + 趋势</span><span style="font-size:11px;color:var(--muted);font-weight:400">周环比=对比7天前同一天，月环比=对比30天前同一天；上月日均=本期日均对比上月日均。列头点击排序、下拉筛选/环比排序可叠加</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
-  html+=`<div style="overflow:auto;max-height:360px"><table class="mod-table" style="width:100%;white-space:nowrap"><thead>${thead}</thead><tbody>`;
+  html+=`<div id="smDailyWrap" style="overflow:auto;max-height:360px"><table class="mod-table" style="width:100%;white-space:nowrap"><thead>${thead}</thead><tbody>`;
   // 合计行（置顶）
   html+='<tr style="background:#eef2ff;font-weight:600">';
   html+=`<td>合计(${dates.length}天)</td>`;
@@ -2510,7 +2512,7 @@ function renderSummary(){
       const box=(label,val,color)=>`<div style="flex:1;min-width:150px;border:1px solid var(--border);border-radius:8px;padding:9px 12px"><div style="font-size:11px;color:var(--muted);margin-bottom:3px">${label}</div><div style="font-size:18px;font-weight:600;color:${color};font-variant-numeric:tabular-nums">¥${val.toLocaleString('zh-CN',{maximumFractionDigits:0})}<span style="font-size:11px;color:var(--muted);font-weight:400"> /店/天</span></div></div>`;
       html+=`<div style="background:#f8fafc;border:1px dashed #c7d2fe;border-radius:10px;padding:10px 12px;margin-bottom:12px"><div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap"><span style="font-weight:600;font-size:13px">店均日收入</span><span style="font-size:11px;color:var(--muted)">周期总营收 ÷ ${nDays}天 ÷ ${DENOM}家负责门店（${curGrp==='一组'?'未按实际有数据店数':'当前名单内门店数'}）</span></div><div style="display:flex;gap:10px;flex-wrap:wrap">${box('美团店均',mt,'#f59e0b')}${box('淘宝闪购店均',sg,'#3b82f6')}${box('合计店均',all,'#6366f1')}</div></div>`;
     }
-    html+=`<div style="overflow:auto;max-height:460px"><table class="mod-table" style="width:100%;white-space:nowrap"><thead>${sThead}</thead><tbody>`;
+    html+=`<div id="smStoreWrap" style="overflow:auto;max-height:460px"><table class="mod-table" style="width:100%;white-space:nowrap"><thead>${sThead}</thead><tbody>`;
     // 合计行
     html+='<tr style="background:#eef2ff;font-weight:600"><td>合计</td>';
     SG.forEach(g=>{
@@ -2560,6 +2562,7 @@ function renderSummary(){
     html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">门店增长趋势（逐日）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 可搜索门店 · 橙=本期、蓝虚线=上期（${period==='月'?'30':'7'}天前）</span><span style="margin-left:auto;display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden"><button onclick="setSmOrderTrendMetric('orders')" style="padding:5px 12px;font-size:12px;border:0;cursor:pointer;background:${isRevNow?'transparent':'#7c3aed'};color:${isRevNow?'var(--muted)':'#fff'}">订单</button><button onclick="setSmOrderTrendMetric('rev')" style="padding:5px 12px;font-size:12px;border:0;cursor:pointer;background:${isRevNow?'#7c3aed':'transparent'};color:${isRevNow?'#fff':'var(--muted)'}">营收</button></span><span style="position:relative;display:inline-block"><input id="smOrderSearch" value="${curLabel.replace(/"/g,'&quot;')}" oninput="filterSmOrderStores()" onfocus="openSmOrderDropdown()" onblur="smOrderBlur()" placeholder="搜索门店…" style="padding:5px 10px;width:190px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--card);color:inherit"><div id="smOrderDropdown" style="display:none;position:absolute;right:0;top:100%;z-index:20;margin-top:4px;max-height:300px;overflow:auto;min-width:220px;background:var(--card);border:1px solid var(--border);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.15)"></div></span></div><div id="smOrderTrend" style="height:300px"></div></div>`;
   }
   box.innerHTML=html;
+  Object.entries(_smScroll).forEach(([id,pos])=>{const e=document.getElementById(id);if(e){e.scrollLeft=pos[0];e.scrollTop=pos[1]}});
   drawSmTrend(chartRows,tabLabel);
   drawSmOrderTrend();
 }
@@ -2917,6 +2920,7 @@ function storeCity(st){
   return '';
 }
 function clearBoardFilters(){
+  _boardResetScroll=true;
   selStores=new Set(); colFilter={}; sortState={metric:'',dir:'desc'};
   if($('fCityType'))$('fCityType').value='';
   if($('fPeriod'))$('fPeriod').value='日';
@@ -2987,8 +2991,10 @@ function applyColFilter(st,defs,byStore,dates,period,mds){
   }
   return true;
 }
+let _boardResetScroll=false;  // 切组/切平台/清空筛选时归零；排序/筛选原地重绘保留滚动位置
 function renderBoard(){
   const el=$('boardContent');if(!el)return;
+  const keepL=el.scrollLeft,keepT=el.scrollTop;  // 排序/筛选重绘前后保留横向+纵向滚动，避免跳回最左
   const sb=$('clearSortBtn');if(sb)sb.classList.toggle('hidden',!sortState.metric);
   const rows=rawData.filter(r=>r.platform===curPlat);
   if(!rows.length){el.className='empty';el.innerHTML='<div style="padding:30px">还没有'+curPlat+'数据源<br><br>点上方「上传'+curPlat+'原始数据」，选平台后台导出的 Excel/CSV</div>';return}
@@ -3101,6 +3107,8 @@ function renderBoard(){
   // ===== 优先诊断清单：跨全部板块按问题分排序，列出最该诊断的商家 =====
   html+=renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds);
   el.className='';el.innerHTML=html;
+  if(_boardResetScroll){el.scrollLeft=0;el.scrollTop=0;_boardResetScroll=false}
+  else{el.scrollLeft=keepL;el.scrollTop=keepT}
 }
 // 诊断清单「其他下滑指标」分组：1流量漏斗 2店铺分/评价/商品 3补贴率；排除佣金/技术服务费
 function diagGroup(name){
@@ -4721,7 +4729,7 @@ document.querySelectorAll('.ptab').forEach(b=>b.onclick=()=>{
   }
   $('summaryView').style.display='none';$('detailView').style.display='block';
   curPlat=b.dataset.plat;
-  selStores=new Set();sortState={metric:'',dir:'desc'};colFilter={};
+  selStores=new Set();sortState={metric:'',dir:'desc'};colFilter={};_boardResetScroll=true;
   loadRawMeta();renderBoard();  // 切平台后刷新日期范围/门店列表，避免日期不在新平台数据范围内
 });
 $('addStore').onclick=()=>{if(!meCan('can_manage_stores')){toast('没有门店档案维护权限，请联系管理员开通');return}openModal(storeForm(null))};
