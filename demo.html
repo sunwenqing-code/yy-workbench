@@ -2322,7 +2322,20 @@ function smDates(){
   const lo=s||all[all.length-1],hi=e||all[0];
   return all.filter(d=>d>=lo&&d<=hi).sort();
 }
-function smRows(plat){const ids=multiStoreCfg.summary.sel;return rawData.filter(r=>r.platform===plat&&inArchive(plat,r.store_name)&&(!ids.size||ids.has(r.store_name)||[...ids].some(x=>normStore(x)===normStore(r.store_name)))&&focusMatch(r.store_name)&&regionMatch(r.store_name))}
+// ===== 汇总 TAB 门店口径：按当前组负责门店名单（一组24 / 二组23）=====
+// 同一家店在美团/闪购导出里店名不同，按云端门店ID核对后统一映射到主店名（取美团名，与门店档案一致）。
+// 二组2对、一组4对；双ID都列出，保证两平台行都归到同一个门店键。
+const SM_PAIR_KEY={
+  '18830227':'芋圆壹号(上林坊店)',        '1163826094':'芋圆壹号(上林坊店)',      // 闪购：慈溪上林坊店
+  '32269742':'芋圆壹号(西店店)',          '1327940509':'芋圆壹号(西店店)',        // 闪购：宁海西店店
+  '15891461':'芋圆壹号(温州鹿城时代广场店)','1122222255':'芋圆壹号(温州鹿城时代广场店)', // 闪购：鹿城时代店
+  '30678470':'芋圆壹号(糖水·水果捞·仓山学生街店)','1318044536':'芋圆壹号(糖水·水果捞·仓山学生街店)',
+  '31429065':'芋圆壹号(糖水·水果捞·尤溪店)','537900910':'芋圆壹号(糖水·水果捞·尤溪店)',
+  '33850593':'芋圆壹号(马尾君竹路店)',    '1349244776':'芋圆壹号(马尾君竹路店)'   // 闪购：马尾店
+};
+function smStoreKey(r){return SM_PAIR_KEY[rowStoreId(r)]||normStore(r.store_name)}
+function smRows(plat){const ids=multiStoreCfg.summary.sel,allow=allowIdSetOf(curGrp,plat);
+  return rawData.filter(r=>r.platform===plat&&allow.has(rowStoreId(r))&&inArchive(plat,r.store_name)&&(!ids.size||ids.has(r.store_name)||[...ids].some(x=>normStore(x)===normStore(r.store_name)))&&focusMatch(r.store_name)&&regionMatch(r.store_name))}
 function smVal(plat,dates,metric){const rows=smRows(plat).filter(r=>dates.includes(r.data_date));
   return rows.reduce((a,r)=>{const f=rowFields(r);return a+(metric==='order'?Number(f['有效订单']||0):Number(f[smField(plat)]||0))},0);
 }
@@ -2350,7 +2363,7 @@ function smPoint(plats,dates,st){
   let rev=0,order=0,expo=0,enter=0,buy=0,mtRev=0,sgRev=0,den=0,nTot=0,nMer=0,nPlat=0;
   const repVals=[];
   for(const p of plats){
-    const prs=smRows(p).filter(r=>ds.has(r.data_date)&&(!st||normStore(r.store_name)===st));
+    const prs=smRows(p).filter(r=>ds.has(r.data_date)&&(!st||smStoreKey(r)===st));
     if(!prs.length)continue;
     const lastDay=[...new Set(prs.map(r=>r.data_date))].sort().reverse()[0];
     const dv=prs.filter(r=>r.data_date===lastDay)
@@ -2500,14 +2513,14 @@ function renderSummary(){
   // ============ 商家明细（按门店逐行）============
   {
     // 收集当前平台集合下的所有店名（用归一名合并全角/半角括号别名）
-    const storeNames=[...new Set(plats.flatMap(p=>smRows(p).filter(r=>dates.includes(r.data_date)).map(r=>normStore(r.store_name))))].sort();
+    const storeNames=[...new Set(plats.flatMap(p=>smRows(p).filter(r=>dates.includes(r.data_date)).map(smStoreKey)))].sort();
     // 合并聚合：与每日明细共用 smPoint（合计时同一归一店名把两平台原始量相加，再重算率型指标；复购率为存量型）
     const aggStore=(st,ds)=>smPoint(plats,ds,st);
     const prevD={周:dates.map(d=>smShiftDay(d,'周')),月:dates.map(d=>smShiftDay(d,'月'))};
     const rowsStore=storeNames.map(st=>{
       const c=aggStore(st,dates);
       return{st,c,w:aggStore(st,prevD.周),m:aggStore(st,prevD.月)};
-    }).filter(r=>r.c.rev>0||r.c.order>0).sort((a,b)=>b.c.rev-a.c.rev);
+    }).sort((a,b)=>b.c.rev-a.c.rev);   // 名单内门店全部保留（含当期零营收店），与负责门店数一致
     // 合计行复购率：各店最后一天值跨店平均（存量型口径，与看板 totalDispVal 一致）
     const storeRepAvg=key=>{const vs=rowsStore.map(r=>r[key].rep).filter(v=>v!=null);return vs.length?vs.reduce((a,b)=>a+b,0)/vs.length:null};
     const totRep={c:storeRepAvg('c'),w:storeRepAvg('w'),m:storeRepAvg('m')};
@@ -2540,15 +2553,14 @@ function renderSummary(){
       const v=pick(g,r.c,r.c.rep),pv=pick(g,r[storeMomKey],r[storeMomKey].rep);
       return {v,mom:mcmp(g,v,pv)};
     });
-    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">商家明细（按门店）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 合计视图下同一店名两平台合并 · 率型环比用pp · 复购率取区间最后一天值（存量型）· 补贴率沿用主看板口径。列头点击排序、下拉筛选/环比排序可叠加，点数值看该店折线趋势</span><span style="font-size:11px;color:var(--muted)">共 ${rowsStoreShown.length} 家</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
+    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">商家明细（按门店）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 按${curGrp}负责门店名单（${allowIdSetOf(curGrp,'美团').size}家）· 同一家店两平台店名已合并 · 率型环比用pp · 复购率取区间最后一天值（存量型）· 补贴率沿用主看板口径。列头点击排序、下拉筛选/环比排序可叠加，点数值看该店折线趋势</span><span style="font-size:11px;color:var(--muted)">共 ${rowsStoreShown.length} 家</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
     // 店均日收入汇总条：分母固定24家负责门店，分美团/闪购/合计
     {
-      const DENOM=curGrp==='一组'?24:Math.max(1,new Set(rawData.map(r=>r.store_name)).size);
-      const mt=smVal('美团',dates,'money')/nDays/DENOM;
-      const sg=smVal('闪购',dates,'money')/nDays/DENOM;
-      const all=(smVal('美团',dates,'money')+smVal('闪购',dates,'money'))/nDays/DENOM;
+      const DENOM=allowIdSetOf(curGrp,'美团').size;   // 一组24 / 二组23，按负责门店名单
+      const pt=smPoint(['美团','闪购'],dates,null);    // 与每日明细/合计行同源，已按名单过滤
+      const mt=pt.mtRev/nDays/DENOM,sg=pt.sgRev/nDays/DENOM,all=pt.rev/nDays/DENOM;
       const box=(label,val,color)=>`<div style="flex:1;min-width:150px;border:1px solid var(--border);border-radius:8px;padding:9px 12px"><div style="font-size:11px;color:var(--muted);margin-bottom:3px">${label}</div><div style="font-size:18px;font-weight:600;color:${color};font-variant-numeric:tabular-nums">¥${val.toLocaleString('zh-CN',{maximumFractionDigits:0})}<span style="font-size:11px;color:var(--muted);font-weight:400"> /店/天</span></div></div>`;
-      html+=`<div style="background:#f8fafc;border:1px dashed #c7d2fe;border-radius:10px;padding:10px 12px;margin-bottom:12px"><div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap"><span style="font-weight:600;font-size:13px">店均日收入</span><span style="font-size:11px;color:var(--muted)">周期总营收 ÷ ${nDays}天 ÷ ${DENOM}家负责门店（${curGrp==='一组'?'未按实际有数据店数':'当前名单内门店数'}）</span></div><div style="display:flex;gap:10px;flex-wrap:wrap">${box('美团店均',mt,'#f59e0b')}${box('淘宝闪购店均',sg,'#3b82f6')}${box('合计店均',all,'#6366f1')}</div></div>`;
+      html+=`<div style="background:#f8fafc;border:1px dashed #c7d2fe;border-radius:10px;padding:10px 12px;margin-bottom:12px"><div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap"><span style="font-weight:600;font-size:13px">店均日收入</span><span style="font-size:11px;color:var(--muted)">周期总营收 ÷ ${nDays}天 ÷ ${DENOM}家负责门店（${curGrp}名单口径，含当期无数据门店）</span></div><div style="display:flex;gap:10px;flex-wrap:wrap">${box('美团店均',mt,'#f59e0b')}${box('淘宝闪购店均',sg,'#3b82f6')}${box('合计店均',all,'#6366f1')}</div></div>`;
     }
     html+=`<div id="smStoreWrap" style="overflow:auto;max-height:460px"><table class="mod-table" style="width:100%;white-space:nowrap"><thead>${sThead}</thead><tbody>`;
     // 合计行
