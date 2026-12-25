@@ -191,10 +191,20 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 .bulk-bar.hidden{display:none}
 .btab{padding:6px 14px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;font-size:13px;color:var(--muted)}
 .btab.on{background:#eef2ff;color:var(--blue);border-color:#bfdbfe;font-weight:500}
-#boardContent{overflow:auto;max-height:70vh}
+/* 数据看板：外层不再纵向滚动（否则内层表头会被外层裁掉），纵向滚动只交给 .tbl-wrap */
+#boardContent{overflow:visible}
 #boardContent table{font-size:12px}
-#boardContent th{position:sticky;top:0;z-index:1}
+/* 板块表头吸顶：相对 .tbl-wrap 粘住，z-index 需高于 sticky 左列 */
+#boardContent .tbl-wrap .mod-table thead th{position:sticky;top:0;z-index:4;background:#fafbfc;box-shadow:inset 0 -1px 0 #e5e7eb}
+#boardContent .tbl-wrap .mod-table thead th.id-col,
+#boardContent .tbl-wrap .mod-table thead th.name-col{z-index:6;background:#f8fafc}
+/* 两级分组表头：第二行紧贴第一行下方（--th1h 由 fixStickyHeads 按实测高度写入） */
+#boardContent .tbl-wrap .mod-table thead tr:nth-child(2) th{top:var(--th1h,26px)}
 #boardContent td,#boardContent th{padding:5px 8px;white-space:nowrap}
+/* 汇总页两张明细表：同样两级表头吸顶 */
+#smDailyWrap .mod-table thead th,#smStoreWrap .mod-table thead th{position:sticky;top:0;z-index:4;background:#fafbfc;box-shadow:inset 0 -1px 0 #e5e7eb}
+#smDailyWrap .mod-table thead tr:nth-child(2) th,#smStoreWrap .mod-table thead tr:nth-child(2) th{top:var(--th1h,26px)}
+#smDailyWrap .mod-table thead th:first-child,#smStoreWrap .mod-table thead th:first-child{z-index:6;background:#f8fafc}
 /* 单店诊断 */
 .diag-hero{background:linear-gradient(100deg,#eef2ff,#faf5ff);border:1px solid #e0e7ff;border-radius:12px;padding:18px 22px;margin-bottom:14px}
 .diag-hero h2{font-size:18px;color:#3730a3;margin-bottom:6px}
@@ -2589,7 +2599,7 @@ function renderSummary(){
     const isRevNow=smOrderTrendMetric==='rev';
     html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">门店增长趋势（逐日）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 可搜索门店 · 橙=本期、蓝虚线=上期（${period==='月'?'30':'7'}天前）</span><span style="margin-left:auto;display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden"><button onclick="setSmOrderTrendMetric('orders')" style="padding:5px 12px;font-size:12px;border:0;cursor:pointer;background:${isRevNow?'transparent':'#7c3aed'};color:${isRevNow?'var(--muted)':'#fff'}">订单</button><button onclick="setSmOrderTrendMetric('rev')" style="padding:5px 12px;font-size:12px;border:0;cursor:pointer;background:${isRevNow?'#7c3aed':'transparent'};color:${isRevNow?'#fff':'var(--muted)'}">营收</button></span><span style="position:relative;display:inline-block"><input id="smOrderSearch" value="${curLabel.replace(/"/g,'&quot;')}" oninput="filterSmOrderStores()" onfocus="openSmOrderDropdown()" onblur="smOrderBlur()" placeholder="搜索门店…" style="padding:5px 10px;width:190px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--card);color:inherit"><div id="smOrderDropdown" style="display:none;position:absolute;right:0;top:100%;z-index:20;margin-top:4px;max-height:300px;overflow:auto;min-width:220px;background:var(--card);border:1px solid var(--border);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.15)"></div></span></div><div id="smOrderTrend" style="height:300px"></div></div>`;
   }
-  box.innerHTML=html;
+  box.innerHTML=html;fixStickyHeads(box);
   Object.entries(_smScroll).forEach(([id,pos])=>{const e=document.getElementById(id);if(e){e.scrollLeft=pos[0];e.scrollTop=pos[1]}});
   drawSmTrend(chartRows,tabLabel);
   drawSmOrderTrend();
@@ -3133,6 +3143,15 @@ function applyColFilter(st,defs,byStore,dates,period,mds){
   }
   return true;
 }
+// 两级分组表头：把第一行实测高度写进容器的 --th1h，第二行 th 才能紧贴其下吸顶
+function fixStickyHeads(root){
+  (root||document).querySelectorAll('.tbl-wrap,#smDailyWrap,#smStoreWrap').forEach(w=>{
+    const th=w.querySelector('thead');if(!th)return;
+    const trs=th.querySelectorAll('tr');if(trs.length<2)return;
+    const h=trs[0].getBoundingClientRect().height;
+    if(h>0)w.style.setProperty('--th1h',Math.round(h)+'px');
+  });
+}
 let _boardResetScroll=false;  // 切组/切平台/清空筛选时归零；排序/筛选原地重绘保留滚动位置
 function renderBoard(){
   const el=$('boardContent');if(!el)return;
@@ -3250,7 +3269,7 @@ function renderBoard(){
   boardExportCache={plat:curPlat,dateLabel,period,groups:expGroups,storeList:[...stores]};
   // ===== 优先诊断清单：跨全部板块按问题分排序，列出最该诊断的商家 =====
   html+=renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds);
-  el.className='';el.innerHTML=html;
+  el.className='';el.innerHTML=html;fixStickyHeads(el);
   if(_boardResetScroll){el.scrollLeft=0;el.scrollTop=0;_boardResetScroll=false}
   else{
     const restore=()=>{
