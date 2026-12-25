@@ -319,7 +319,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.11</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.12</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -337,8 +337,14 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
         <div class="toolbar">
           <button class="btn primary" id="upMt">上传美团数据源</button>
           <button class="btn primary" id="upSg">上传闪购数据源</button>
-          <button class="btn" id="upMtScore" style="border-color:#7c3aed;color:#7c3aed" title="上传美团新评分体系门店明细表，用于评分提升计划" disabled>上传美团评分表</button>
-          <button class="btn" id="upScore" style="border-color:#7c3aed;color:#7c3aed" title="上传淘宝闪购评分明细表（含满意度星级明细），用于评分提升计划" disabled>上传闪购评分表</button>
+          <span style="display:inline-flex;flex-direction:column;align-items:center;gap:2px">
+            <button class="btn" id="upMtScore" style="border-color:#7c3aed;color:#7c3aed" title="上传美团新评分体系门店明细表，用于评分提升计划" disabled>上传美团评分表</button>
+            <span class="sync" id="mtScoreUpdated" style="font-size:10px;line-height:1.2;color:#7c3aed" title="当前组美团评分表最近一次更新时间（北京时间）"></span>
+          </span>
+          <span style="display:inline-flex;flex-direction:column;align-items:center;gap:2px">
+            <button class="btn" id="upScore" style="border-color:#7c3aed;color:#7c3aed" title="上传淘宝闪购评分明细表（含满意度星级明细），用于评分提升计划" disabled>上传闪购评分表</button>
+            <span class="sync" id="sgScoreUpdated" style="font-size:10px;line-height:1.2;color:#7c3aed" title="当前组闪购评分表最近一次更新时间（北京时间）"></span>
+          </span>
           <span class="sync" style="margin-left:8px">直接上传平台后台导出的原始数据，指标自动计算</span>
           <div class="spacer"></div>
           <span class="sync" id="boardUpdated"></span>
@@ -753,7 +759,10 @@ function resetGroupLocal(){
   scoreData=[];mtScoreData=[];boardUpdatedInit&&boardUpdatedInit();
   _boardResetScroll=true;
 }
-function boardUpdatedInit(){const b=$('boardUpdated');if(b)b.textContent=''}
+function boardUpdatedInit(){
+  const b=$('boardUpdated');if(b)b.textContent='';
+  ['mtScoreUpdated','sgScoreUpdated'].forEach(id=>{const e=$(id);if(e)e.textContent=''});
+}
 // 两组数据内存缓存：切组秒开，后台静默刷新；退出登录清空
 let grpCache={};
 const GRP_CACHE_TTL=15*60*1000;
@@ -803,8 +812,8 @@ async function fetchGroupSnap(){
     api('wy_stores?order=store_name',{},pfx).catch(()=>[]),
     api('wy_members?select=name,role,stores,scope,active,'+PERM_COLS,{},pfx).catch(()=>null),
     apiCount('wy_raw_data?select='+RAW_COLS+'&order=data_date&limit=1000&offset=0',pfx),
-    api('wy_score_detail?select=store_id,store_name,city,comp_score,taste_score,taste_detail,pack_score,pack_detail,rebate_score,rebate_rate,food_score,msg_score,msg_rate,svc_score',{},pfx).catch(()=>null),
-    api('wy_mt_score?select=store_id,store_name,city,comp_score,quality_score,service_score,taste_score,pack_score,rebate_score,rebate_rate,food_score,food_rate,msg_score,msg_rate,svc_score,svc_rate,old_score,review_cnt',{},pfx).catch(()=>null),
+    api('wy_score_detail?select=store_id,store_name,city,comp_score,taste_score,taste_detail,pack_score,pack_detail,rebate_score,rebate_rate,food_score,msg_score,msg_rate,svc_score,updated_at',{},pfx).catch(()=>null),
+    api('wy_mt_score?select=store_id,store_name,city,comp_score,quality_score,service_score,taste_score,pack_score,rebate_score,rebate_rate,food_score,food_rate,msg_score,msg_rate,svc_score,svc_rate,old_score,review_cnt,updated_at',{},pfx).catch(()=>null),
     api('wy_diag_status?select=platform,store_name,status,actor,updated_at&limit=1000',{},pfx).catch(()=>[]),
   ]);
   // 权限字段兼容：补丁未跑时整列不存在 → 降级重查基础字段，全员无权限
@@ -841,6 +850,7 @@ function hydrateSnap(s){
   if(curGrp==='二组'&&ALLOW_SG_IDS.size)scoreData=scoreData.filter(r=>ALLOW_SG_IDS.has(String(r[0]).trim()));
   mtScoreData=(s.mtScoreRows||[]).map(r=>[r.store_id,r.store_name,r.city,r.comp_score,r.quality_score,r.service_score,r.taste_score,r.pack_score,r.rebate_score,r.rebate_rate,r.food_score,r.food_rate,r.msg_score,r.msg_rate,r.svc_score,r.svc_rate,r.old_score,r.review_cnt]);
   if(curGrp==='二组'&&ALLOW_MT_IDS.size)mtScoreData=mtScoreData.filter(r=>ALLOW_MT_IDS.has(String(r[0]).trim()));
+  renderScoreUpdated(s);  // 评分表更新时间标注（与上方 scoreData/mtScoreData 同口径：二组只算名单内门店）
   resetScoreOvrIdx();
   loadRawMeta();
   // 诊断状态并入快照，不再单独发一次请求
@@ -856,10 +866,36 @@ function hydrateSnap(s){
   renderAll();
   try{renderDiag('美团');renderDiag('闪购')}catch(e){}
 }
+// ===== 评分表更新时间标注 =====
+// 口径：取当前组名单内门店的 updated_at 最大值 = 这批评分快照最近一次上传/覆盖的时间。
+// 两张评分表建表时都有 `updated_at timestamptz not null default now()`，前端上传走
+// merge-duplicates 覆盖时该列会刷新；无需改 SQL、无需上传端改造。
+function fmtScoreTs(ts){
+  if(!ts)return '';
+  const d=new Date(ts);if(isNaN(d.getTime()))return '';
+  try{return d.toLocaleString('sv-SE',{timeZone:'Asia/Shanghai',hour12:false}).slice(0,16)}catch(e){return ''}
+}
+function scoreSnapMax(s){
+  const is2=curGrp==='二组';
+  const sg=(s.scoreRows||[]).filter(r=>!is2||ALLOW_SG_IDS.has(String(r.store_id).trim()));
+  const mt=(s.mtScoreRows||[]).filter(r=>!is2||ALLOW_MT_IDS.has(String(r.store_id).trim()));
+  const mx=rows=>rows.reduce((a,r)=>{
+    const t=r.updated_at?new Date(r.updated_at).getTime():0;
+    return t>a.t?{t:t,s:r.updated_at}:a;
+  },{t:0,s:''}).s;
+  return {sg:mx(sg),mt:mx(mt),sgCnt:sg.length,mtCnt:mt.length};
+}
+function renderScoreUpdated(s){
+  const t=scoreSnapMax(s),mt=$('mtScoreUpdated'),sg=$('sgScoreUpdated');
+  if(mt)mt.textContent=t.mtCnt?('美团评分更新 '+(fmtScoreTs(t.mt)||'—')):'美团评分未上传';
+  if(sg)sg.textContent=t.sgCnt?('闪购评分更新 '+(fmtScoreTs(t.sg)||'—')):'闪购评分未上传';
+}
 function snapFingerprint(s){
   const last=s.rawData.length?s.rawData[s.rawData.length-1].data_date:'';
+  const st=scoreSnapMax(s);
   return [s.acts.length,s.todos.length,s.stores.length,s.rawData.length,last,
-    (s.scoreRows||[]).length,(s.mtScoreRows||[]).length,(s.diagRows||[]).length].join('|');
+    (s.scoreRows||[]).length,(s.mtScoreRows||[]).length,(s.diagRows||[]).length,
+    st.sg,st.mt].join('|');
 }
 async function loadAll(silent=false){
   const seq=++loadAllSeq;
