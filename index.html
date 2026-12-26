@@ -331,7 +331,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.17</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.18</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -1073,11 +1073,11 @@ function updateFocusCurrent(){
   el.innerHTML=f?`<b>当前关注：</b>${f.size} 家门店　<span style="color:#7c3aed">（看板/动作/待办已只显示这批店）</span>`:'<b>当前关注：</b>未设置，显示全部门店';
 }
 function previewFocus(){
-  const ids=($('fIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  const ids=parseIds($('fIds').value);
   $('fPreview').innerHTML=batchPreviewHtml('auto',ids);
 }
 function saveFocus(){
-  const ids=($('fIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  const ids=parseIds($('fIds').value);
   if(!ids.length){toast('请先粘贴商户ID');return}
   const resolved=batchResolve('auto',ids).filter(Boolean);
   if(!resolved.length){toast('没匹配到门店，请检查商户ID');return}
@@ -2402,6 +2402,17 @@ const SM_PAIR_KEY={
   '33850593':'芋圆壹号(马尾君竹路店)',    '1349244776':'芋圆壹号(马尾君竹路店)'   // 闪购：马尾店
 };
 function smStoreKey(r){return SM_PAIR_KEY[rowStoreId(r)]||normStore(r.store_name)}
+// 跨平台别名 → 主店名（与汇总页同一口径）：动作卡片也用它分组，避免同店在两平台店名不同被拆成两张卡
+const _storeAliasWM=new WeakMap();
+function storeAliasMap(){
+  let m=_storeAliasWM.get(rawData);
+  if(m)return m;
+  m={};
+  for(const r of rawData){const key=SM_PAIR_KEY[rowStoreId(r)];if(key)m[normStore(r.store_name)]=normStore(key)}
+  _storeAliasWM.set(rawData,m);
+  return m;
+}
+function canonicalStore(name){const n=normStore(name);return storeAliasMap()[n]||n}
 // 汇总页「城市类型」筛选：与主看板 storeCity 同口径，按每行所属平台各自的档案/字典判定，两平台严格分开。
 // 档案 city_type 权威 → 该平台城市字典 → 闪购数据行「是否直营」；按 rawData 引用缓存，避免逐日/逐店反复查。
 function smCtype(v){const s=String(v||'').trim();return s==='直营'?'直营':(s==='代理'||s==='代理商')?'代理商':''}
@@ -4248,9 +4259,9 @@ function renderActionStats(){
   const r=actionStatRange();
   const rows=aStatRows();
   $('actionStatRange').textContent=r.label+' · '+(aStatPlat==='all'?'全部平台':aStatPlat)+' · 共 '+rows.length+' 条';
-  // 按归一化门店名分组（全角/半角括号视为同一店，避免同一店拆成两张卡片重复统计）
+  // 按真实门店分组：全角/半角括号归一 + 跨平台别名合并（汇总页 SM_PAIR_KEY 同口径）
   const byStore={},storeLabel={};
-  rows.forEach(a=>{const k=normStore(a.store_name);if(!byStore[k]){byStore[k]=[];storeLabel[k]=a.store_name}byStore[k].push(a)});
+  rows.forEach(a=>{const k=canonicalStore(a.store_name);if(!byStore[k]){byStore[k]=[];storeLabel[k]=storeAliasMap()[normStore(a.store_name)]||a.store_name}byStore[k].push(a)});
   const sorted=Object.keys(byStore).sort((x,y)=>byStore[y].length-byStore[x].length);
   if(!sorted.length){box.innerHTML='<div class="empty" style="padding:20px">该周期还没有动作记录</div>';return}
   const allPlat=aStatPlat==='all';
@@ -4560,6 +4571,8 @@ function openBatchModal(){
     <div class="row"><label>执行人</label><input id="bActor" value="${esc(me.name)}"></div>
     <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveBatch()">批量保存</button></div>`);
 }
+// Excel 复制的 ID 常带 .0 浮点尾巴，统一在此去掉（下拉预览与保存同一套解析）
+function parseIds(txt){return String(txt||'').split(/[\n\r,，\t]+/).map(x=>x.trim().replace(/\.0$/,'')).filter(Boolean)}
 function batchResolve(sel,ids){ // 返回 [{id,name,plat}]，sel='auto' 时跨两平台
   const map=sel==='auto'?storeIdMapAuto():null, single=sel==='auto'?null:storeIdMap(sel);
   return ids.map(id=>{
@@ -4567,19 +4580,37 @@ function batchResolve(sel,ids){ // 返回 [{id,name,plat}]，sel='auto' 时跨�
     return v?{id,name:typeof v==='string'?v:v.name,plat:sel==='auto'?v.plat:sel}:null;
   });
 }
+// 未识别的 ID 属于哪一组/哪个平台：只按前端四组负责门店名单判定，不跨组写数据
+function idGroupOf(id){
+  for(const [g,p,s] of [['一组','美团',ALLOW1_MT_IDS],['一组','闪购',ALLOW1_SG_IDS],
+                        ['二组','美团',ALLOW_MT_IDS],['二组','闪购',ALLOW_SG_IDS]])
+    if(s.has(id))return {grp:g,plat:p};
+  return null;
+}
 function batchPreviewHtml(sel,ids){
   const box=ids.length?batchResolve(sel,ids):[];
   const ok=box.filter(Boolean),bad=ids.filter((id,i)=>!box[i]);
   if(!ids.length)return '等待输入门店ID…';
   const platTag=p=>`<span style="color:${p==='美团'?'#b45309':'#2563eb'};font-size:10px">[${p==='美团'?'美团':'闪购'}]</span>`;
-  return `<b>识别结果：</b>${ok.length}/${ids.length} 匹配　${bad.length?`<span style="color:#dc2626">未识别：${bad.slice(0,5).join(', ')}${bad.length>5?'…':''}</span>`:''}<br><span style="color:#374151">${ok.slice(0,8).map(x=>esc(x.name.replace('芋圆壹号',''))+(sel==='auto'?platTag(x.plat):'')).join('、')}${ok.length>8?' …':''}</span>`;
+  let hint='';
+  if(bad.length){
+    const tags=bad.map(idGroupOf),other=tags.filter(t=>t&&t.grp!==curGrp);
+    const unknown=bad.filter((id,i)=>!tags[i]);
+    if(other.length){
+      const c={};other.forEach(t=>c[t.grp]=(c[t.grp]||0)+1);
+      const gs=Object.keys(c),parts=gs.map(g=>g+(gs.length>1?'（'+c[g]+' 个）':''));
+      hint+=`<br><span style="color:#b45309">其中 ${other.length} 个属于${parts.join('、')}的门店ID；动作只记在当前${curGrp}，请切到对应组后再导入。</span>`;
+    }
+    if(unknown.length)hint+=`<br><span style="color:#6b7280">另有 ${unknown.length} 个ID不在两组负责门店名单里，请核对来源。</span>`;
+  }
+  return `<b>识别结果：</b>${ok.length}/${ids.length} 匹配　${bad.length?`<span style="color:#dc2626">未识别：${bad.slice(0,5).join(', ')}${bad.length>5?'…':''}</span>`:''}${hint}<br><span style="color:#374151">${ok.slice(0,8).map(x=>esc(x.name.replace('芋圆壹号',''))+(sel==='auto'?platTag(x.plat):'')).join('、')}${ok.length>8?' …':''}</span>`;
 }
 function previewBatch(){
-  const plat=$('bPlat').value, ids=($('bIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  const plat=$('bPlat').value, ids=parseIds($('bIds').value);
   $('bPreview').innerHTML=batchPreviewHtml(plat,ids);
 }
 async function saveBatch(){
-  const sel=$('bPlat').value, ids=($('bIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  const sel=$('bPlat').value, ids=parseIds($('bIds').value);
   const content=$('bContent').value.trim();
   if(!ids.length||!content){toast('门店ID和内容必填');return}
   const resolved=batchResolve(sel,ids).filter(Boolean);
@@ -4622,11 +4653,11 @@ function openBatchTodoModal(){
     <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveBatchTodo()">批量保存</button></div>`);
 }
 function previewBatchTodo(){
-  const plat=$('tbPlat').value, ids=($('tbIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  const plat=$('tbPlat').value, ids=parseIds($('tbIds').value);
   $('tbPreview').innerHTML=batchPreviewHtml(plat,ids);
 }
 async function saveBatchTodo(){
-  const sel=$('tbPlat').value, ids=($('tbIds').value||'').split(/[\n\r,，\t]+/).map(x=>x.trim()).filter(Boolean);
+  const sel=$('tbPlat').value, ids=parseIds($('tbIds').value);
   const title=$('tbTitle').value.trim();
   if(!ids.length||!title){toast('门店ID和事项必填');return}
   const resolved=batchResolve(sel,ids).filter(Boolean);
