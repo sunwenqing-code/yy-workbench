@@ -331,7 +331,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.16</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.17</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -976,7 +976,7 @@ let regionF={province:'',city:''};
 function filtProvince(){return regionF.province}
 function filtCityRegion(){return regionF.city}
 function setRegionF(kind,val){
-  regionF[kind]=val||'';
+  regionF[kind]=kind==='province'?normProv(val):normReg(val,'city');
   ['fProvince','dgProvince','dsProvince','dsProvinceSg'].forEach(id=>{const e=$(id);if(e)e.value=regionF.province});
   ['fCityRegion','dgCity','dsCity','dsCitySg'].forEach(id=>{const e=$(id);if(e)e.value=regionF.city});
   // 只重绘当前可见视图：筛选在看板页时不再连带动动作/待办/门店/双平台诊断页全量重算
@@ -989,27 +989,71 @@ function setRegionF(kind,val){
   if(onView('todos')){try{renderTodos()}catch(e){}}
   updateRegionDropdowns();
 }
-// 用门店档案里已有的省份/城市填充所有下拉，保留当前选中
+// ===== 地域筛选：以每行原始数据自带的省份/城市为准（两平台字段名不同、写法不同，统一归一）=====
+// 省份短名归一：浙江省/浙江 → 浙江，上海市/上海 → 上海；下拉选项与判定用同一套短名
+function normProv(v){return String(v||'').trim().replace(/(特别行政区|壮族自治区|回族自治区|维吾尔自治区|自治区|省|市)$/,'').trim()}
+// 城市写法也归一：福州市/福州 → 福州；字典、档案、原始数据都按同一套短名判定
+function normReg(v,field){return field==='province'?normProv(v):String(v||'').trim().replace(/市$/,'')}
+// 原始数据行：美团用「省份/门店所在城市」，闪购用「省份/城市名称」
+function rowRegionVal(r,field){
+  const f=rowFields(r);
+  const v=field==='province'?f['省份']:(f['门店所在城市']||f['城市名称']||f['城市']||'');
+  return normReg(v,field);
+}
+// 下拉只列当前组数据里真实存在的省份/城市，避免点到本组根本没有的选项；无数据时回退档案+平台字典
 function updateRegionDropdowns(){
-  const ps=[...new Set([...stores.map(s=>s.province),...SG_CITY_ROWS.map(r=>r[2])].filter(Boolean))].sort();
-  const cs=[...new Set([...stores.map(s=>s.city),...SG_CITY_ROWS.map(r=>r[3]),...MT_CITY_ROWS.map(r=>r[3])].filter(Boolean))].sort();
+  const pv=new Set(),cv=new Set();
+  for(const r of rawData){
+    const a=rowRegionVal(r,'province');if(a)pv.add(a);
+    const b=rowRegionVal(r,'city');if(b)cv.add(b);
+  }
+  if(!pv.size){
+    stores.forEach(s=>{if(s.province)pv.add(normProv(s.province))});
+    SG_CITY_ROWS.forEach(r=>{if(r[2])pv.add(normProv(r[2]))});
+  }
+  if(!cv.size){
+    stores.forEach(s=>{if(s.city)cv.add(normReg(s.city,'city'))});
+    SG_CITY_ROWS.forEach(r=>{if(r[3])cv.add(normReg(r[3],'city'))});
+    MT_CITY_ROWS.forEach(r=>{if(r[3])cv.add(normReg(r[3],'city'))});
+  }
+  const ps=[...pv].sort(),cs=[...cv].sort();
   const fill=(ids,vals,cur)=>ids.forEach(id=>{const e=$(id);if(!e)return;
     e.innerHTML='<option value="">'+(vals.length?'全部':'待导入')+'</option>'+vals.map(v=>`<option ${v===cur?'selected':''}>${esc(v)}</option>`).join('');});
-  fill(['fProvince','dgProvince','dsProvince','dsProvinceSg'],ps,regionF.province);
+  fill(['fProvince','dgProvince','dsProvince','dsProvinceSg'],ps,normProv(regionF.province));
   fill(['fCityRegion','dgCity','dsCity','dsCitySg'],cs,regionF.city);
 }
-// 按归一化店名跨平台查档案的省份/地级市（档案权威）
-function storeRegion(name,field,plat){
+// 按「平台|归一化店名」缓存当前组原始数据里的地域信息；档案表为空的组也能正常筛选
+let _regByKeyWM=new WeakMap();
+function regionByKey(plat,name,field){
+  let m=_regByKeyWM.get(rawData);
+  if(!m){
+    m={};
+    for(const r of rawData){
+      const k=r.platform+'|'+normStore(r.store_name),o=m[k]||(m[k]={});
+      if(!o.province){const v=rowRegionVal(r,'province');if(v)o.province=v}
+      if(!o.city){const v=rowRegionVal(r,'city');if(v)o.city=v}
+    }
+    _regByKeyWM.set(rawData,m);
+  }
   const p=plat||curPlat;
-  const m=stores.find(x=>normStore(x.store_name)===normStore(name)&&x[field]);
-  if(m)return m[field];
-  const d=cityDictInfo(name,storeIdOf(p,name),p);  // 档案缺失时按平台回退对应城市信息字典
-  return d?(d[field]||''):'';
+  const v=(m[p+'|'+normStore(name)]||{})[field];
+  if(v)return v;
+  const a=stores.find(x=>x.platform===p&&normStore(x.store_name)===normStore(name)&&x[field]);
+  if(a)return normReg(a[field],field);
+  const d=cityDictInfo(name,storeIdOf(p,name),p);
+  return d?normReg(d[field],field):'';
 }
-function regionMatch(storeName){
-  const pv=filtProvince(),ct=filtCityRegion();
-  if(pv&&storeRegion(storeName,'province')!==pv)return false;
-  if(ct&&storeRegion(storeName,'city')!==ct)return false;
+function storeRegion(name,field,plat){return regionByKey(plat||curPlat,name,field)}
+// src 可传原始数据行或门店档案行；不传时按平台+店名查缓存（各平台各算各的）
+function regionVal(name,field,plat,src){
+  if(src&&src.fields!==undefined)return rowRegionVal(src,field)||regionByKey(plat||src.platform||curPlat,name,field);
+  if(src&&src[field])return normReg(src[field],field);
+  return regionByKey(plat||curPlat,name,field);
+}
+function regionMatch(storeName,plat,src){
+  const p=plat||curPlat,pv=normProv(filtProvince()),ct=filtCityRegion();
+  if(pv&&regionVal(storeName,'province',p,src)!==pv)return false;
+  if(ct&&regionVal(storeName,'city',p,src)!==ct)return false;
   return true;
 }
 // 打开「批量导入商户ID · 关注门店」弹窗（复用 batchResolve 解析）
@@ -2375,7 +2419,7 @@ function smRowType(r){
 }
 function smCityTypeF(){return $('smCityType')?$('smCityType').value:''}
 function smRows(plat){const ids=multiStoreCfg.summary.sel,allow=allowIdSetOf(curGrp,plat),ct=smCityTypeF();
-  return rawData.filter(r=>r.platform===plat&&allow.has(rowStoreId(r))&&inArchive(plat,r.store_name)&&(!ids.size||ids.has(r.store_name)||[...ids].some(x=>normStore(x)===normStore(r.store_name)))&&focusMatch(r.store_name)&&regionMatch(r.store_name)&&(!ct||smRowType(r)===ct))}
+  return rawData.filter(r=>r.platform===plat&&allow.has(rowStoreId(r))&&inArchive(plat,r.store_name)&&(!ids.size||ids.has(r.store_name)||[...ids].some(x=>normStore(x)===normStore(r.store_name)))&&focusMatch(r.store_name)&&regionMatch(r.store_name,r.platform,r)&&(!ct||smRowType(r)===ct))}
 function smVal(plat,dates,metric){const rows=smRows(plat).filter(r=>dates.includes(r.data_date));
   return rows.reduce((a,r)=>{const f=rowFields(r);return a+(metric==='order'?Number(f['有效订单']||0):Number(f[smField(plat)]||0))},0);
 }
@@ -3221,7 +3265,7 @@ function renderBoard(){
   const mds={日:periodRange('日'),周:periodRange('周'),月:periodRange('月')};
   const dateLabel=curDates.length?(curDates[0]+(curDates.length>1?' ~ '+curDates[curDates.length-1]:'')):'无数据';
   const allStores=allStoresRaw();
-  let stores=allStores.filter(st=>(!selStores.size||selStores.has(st))&&(!cityF||storeCity(st)===cityF)&&focusMatch(st)&&regionMatch(st));
+  let stores=allStores.filter(st=>(!selStores.size||selStores.has(st))&&(!cityF||storeCity(st)===cityF)&&focusMatch(st)&&regionMatch(st,curPlat));
   const byStore={};for(const st of allStores)byStore[st]=[];
   for(const r of rows)if(byStore[r.store_name])byStore[r.store_name].push(r);
   // 列筛选
@@ -3604,7 +3648,7 @@ function setDiagPreset(plat,p){
 }
 function initDiag(plat){
   const c=diagCfg(plat);const s=$(c.store),bs=$(c.start),be=$(c.end);if(!s||!bs||!be)return;
-  const list=[...new Set(rawData.filter(r=>r.platform===plat).map(r=>r.store_name))].filter(st=>regionMatch(st)).sort();
+  const list=[...new Set(rawData.filter(r=>r.platform===plat).map(r=>r.store_name))].filter(st=>regionMatch(st,plat)).sort();
   diagStoreList[plat]=list;
   const cur=s.value;
   const kw=($(c.search).value||'').trim();
@@ -4413,7 +4457,7 @@ function renderTodos(){
   syncBulkBar('todo',rows);
 }
 function renderStores(){
-  const rows=stores.filter(s=>visible(s.store_name)&&regionMatch(s.store_name));
+  const rows=stores.filter(s=>visible(s.store_name)&&regionMatch(s.store_name,s.platform,s));
   $('storeCount').textContent=rows.length;
   const canEdit=meCan('can_manage_stores');
   $('storeBody').innerHTML=rows.length?rows.map(s=>`<tr>
