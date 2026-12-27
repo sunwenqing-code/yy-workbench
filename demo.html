@@ -880,7 +880,7 @@ async function fetchGroupSnap(){
     api('wy_todos?order=due_date&limit=5000',{},pfx).catch(()=>[]),
     api(isAll?'wy_stores?select=entity_key,main_name,prov,city,city_type,bd,mt_id,mt_name,sg_id,sg_name,both&limit=1000':'wy_stores?order=store_name',{},pfx).catch(()=>[]),
     api('wy_members?select=name,role,stores,scope,active,'+PERM_COLS,{},pfx).catch(()=>null),
-    apiCount('wy_raw_data?select='+RAW_COLS+'&order=data_date&limit=1000&offset=0',pfx),
+    apiCount('wy_raw_data?select='+RAW_COLS+'&order=data_date,id&limit=1000&offset=0',pfx),
     api('wy_score_detail?select='+SGC,{},isAll?'wy_':pfx).catch(()=>null),
     isAll?api('wy_score_detail?select='+SGC,{},'wy2_').catch(()=>null):Promise.resolve(null),
     api('wy_mt_score?select='+MTC,{},isAll?'wy_':pfx).catch(()=>null),
@@ -897,9 +897,26 @@ async function fetchGroupSnap(){
   let allRows=raw1.rows.slice();
   if(raw1.total>1000){
     const offs=[];for(let off=1000;off<raw1.total&&off<20000;off+=1000)offs.push(off);
-    const parts=await Promise.all(offs.map(off=>api(`wy_raw_data?select=${RAW_COLS}&order=data_date&limit=1000&offset=${off}`,{},pfx).catch(()=>[])));
+    // 小批并发 + 失败重试：一次性并发十几页会打满 Supabase 连接池导致 statement timeout，
+    // 旧逻辑把失败静默吞成空数组 → 只剩第一页，界面显示「无数据」但实际数据存在。
+    const onePage=async(off)=>{
+      const q=`wy_raw_data?select=${RAW_COLS}&order=data_date,id&limit=1000&offset=${off}`;
+      for(let t=0;t<3;t++){
+        try{return await api(q,{},pfx)}
+        catch(e){if(t===2)throw new Error(`第${off/1000+1}页加载失败：${String(e.message).slice(0,90)}`);await new Promise(r=>setTimeout(r,400*(t+1)))}
+      }
+    };
+    const parts=[];
+    for(let i=0;i<offs.length;i+=4){
+      const batch=offs.slice(i,i+4);
+      parts.push(...await Promise.all(batch.map(onePage)));
+      const bu=$('boardUpdated');
+      if(bu)bu.textContent=`正在加载数据 ${Math.min(1000+parts.reduce((a,p)=>a+p.length,0),raw1.total)}/${raw1.total} 行…`;
+    }
     parts.forEach(p=>allRows=allRows.concat(p));
   }
+  // 完整性兜底：宁可明确报错，也不把残缺数据当全量渲染出「假 0」
+  if(allRows.length<raw1.total)throw new Error(`数据不完整（${allRows.length}/${raw1.total} 行），请刷新重试`);
   // 全品牌：把实体店档案展开成主看板期望的「按平台逐店」结构，供档案/白名单/城市类型复用
   let storesRaw=st;
   const mergeById=(x,y)=>{
