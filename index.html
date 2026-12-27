@@ -331,7 +331,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.24</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.25</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -941,8 +941,8 @@ async function fetchGroupSnap(){
   const cacheKey=pfx+'raw';
   const noCache=typeof location!=='undefined'&&/[?&](nocache|refresh)=1/.test(location.search||'');
   let allRows=null;
-  // 缓存只对全品牌启用（一组/二组数据会随上传频繁变化，行数少本来也快）
-  if(isAll&&!noCache&&total>1000){
+  // 三组统一启用本地缓存：签名是「总行数|最大id」，上传/重导会自动失效，不需按组区分
+  if(!noCache&&total>1000){
     const rec=await wyCacheGet(cacheKey);
     if(rec&&rec.sig===sig&&Array.isArray(rec.rows)&&rec.rows.length===total){
       allRows=rec.rows;
@@ -990,7 +990,7 @@ async function fetchGroupSnap(){
     parts.forEach(p=>allRows=allRows.concat(p));
     // 完整性兜底：宁可明确报错，也不把残缺数据当全量渲染出「假 0」
     if(allRows.length<total)throw new Error(`数据不完整（${allRows.length}/${total} 行），请刷新重试`);
-    if(isAll)wyCachePut(cacheKey,{sig,rows:allRows,ts:Date.now()});  // 后台写，不阻塞渲染
+    wyCachePut(cacheKey,{sig,rows:allRows,ts:Date.now()});  // 后台写，不阻塞渲染
   }
   // 全品牌：把实体店档案展开成主看板期望的「按平台逐店」结构，供档案/白名单/城市类型复用
   let storesRaw=st;
@@ -1046,7 +1046,12 @@ function hydrateSnap(s){
   try{initDiag('美团');initDiag('闪购')}catch(e){console.error('诊断初始化失败',e)}
   try{updateRegionDropdowns()}catch(e){}
   renderAll();
-  try{renderDiag('美团');renderDiag('闪购')}catch(e){}
+  // 诊断页只在当前 tab 可见时渲染；切 tab 时 switchView 会主动 initDiag+renderDiag，首屏不必空跑两遍
+  try{
+    const onDiagView=v=>{const e=$('view-'+v);return e&&e.classList.contains('on')};
+    if(onDiagView('diagMt'))renderDiag('美团');
+    if(onDiagView('diagSg'))renderDiag('闪购');
+  }catch(e){}
 }
 // ===== 评分表更新时间标注 =====
 // 口径：取当前组名单内门店的 updated_at 最大值 = 这批评分快照最近一次上传/覆盖的时间。
@@ -3349,14 +3354,17 @@ function momClass(def,v){
   return '';
 }
 // 色阶着色：重点指标按本期值在门店间的分位着色（低红-中黄-高绿）
-function csClass(def,v,allVals){
-  if(!COLOR_KEYS[curPlat].includes(def.n))return '';
-  if(v==null)return '';
+// 色阶分位数按「板块 × 指标」预算一次：原来每个格子都 filter+sort 全店数组，纯重复劳动
+function csBins(def,allVals){
+  if(!COLOR_KEYS[curPlat].includes(def.n))return null;
   const vals=allVals.filter(x=>x!=null).sort((a,b)=>a-b);
-  if(vals.length<2)return '';
-  const p1=vals[Math.floor(vals.length*0.33)], p2=vals[Math.floor(vals.length*0.66)];
-  if(v<=p1)return 'cs-low';
-  if(v<=p2)return 'cs-mid';
+  if(vals.length<2)return null;
+  return [vals[Math.floor(vals.length*0.33)],vals[Math.floor(vals.length*0.66)]];
+}
+function csClass(def,v,bins){
+  if(v==null||!bins)return '';
+  if(v<=bins[0])return 'cs-low';
+  if(v<=bins[1])return 'cs-mid';
   return 'cs-high';
 }
 function storeCity(st){
@@ -3394,18 +3402,51 @@ const SUPER_GROUPS={
   ]
 };
 let sortState={metric:'',dir:'desc'}, colFilter={};
-let boardExportCache=null;  // 渲染时同步缓存的导出数据（当前筛选/排序结果，确保导出=所见）
+let boardExportCache=null;  // 渲染时只存口径上下文；点导出时按同一套 calcV 现算，确保导出=所见
+function expNum(d,v){if(v==null)return '';if(isRateDef(d))return Math.round(normRate(v)*10000)/100;if(isDecimalDef(d))return Math.round(v*100)/100;return Math.round(v)}
+function expMom(d,m){return m==null?'':(d.abs?Math.round(m*10)/10:Math.round(m*10000)/100)}  // abs=绝对分差(1位)；率型*100=pp；数值型*100=%
+function buildExportGroups(c){
+  const {storeList,groupDefs,byStore,curDates,period,mds}=c;
+  return groupDefs.map(g=>{
+    const defs=g.defs,total=['','合计（'+storeList.length+'店）',''];
+    defs.forEach(d=>total.push(expNum(d,totalDispVal(d,storeList,byStore,curDates)),expMom(d,totalMom(d,storeList,byStore,period,mds))));
+    const map={};  // 店 → [值,环比,值,环比...]
+    for(const st of storeList){
+      const row=[];
+      for(const d of defs)row.push(expNum(d,dispVal(byStore,st,d,curDates)),expMom(d,momVal(byStore,st,d,period,mds)));
+      map[st]=row;
+    }
+    return {name:g.name,defs:defs.map(d=>({n:d.n,rate:isRateDef(d),abs:!!d.abs})),total,map};
+  });
+}
 // 合计行口径（关键，别搞错）：
 //  - sum/combo（数）：各店各天原始值求和
 //  - ratio/combo_ratio（率）：分子总和 ÷ 分母总和（不是各店率的平均！）
 //  - last（存量/评分，如店铺分/复购率/动销率）：取区间最后一天、跨店平均
 // 直接用 calcV 把「所有可见门店的全部行」整体算一遍，它内部已按 kind 实现上述口径
-const _flatWM=new WeakMap();  // visibleStores -> WeakMap(byStore -> 合并行)，保持行数组引用稳定以命中 calcV 缓存
+// 分组缓存：rawData 引用 + 平台 + 门店清单不变时复用同一个 byStore 对象。
+// calcV 的 _calcWM 以「行数组」为弱键，byStore 每次新建会让筛选/排序把全部指标重算一遍；
+// 复用后跨渲染命中，口径完全不变（只缓存分组结果，不缓存任何指标值）。
+let _byStoreC={src:null,plat:'',fp:'',map:null};
+function boardByStore(rows,allStores){
+  const fp=allStores.length+'|'+(allStores[0]||'')+'|'+(allStores[allStores.length-1]||'');
+  if(_byStoreC.src===rawData&&_byStoreC.plat===curPlat&&_byStoreC.fp===fp&&_byStoreC.map)return _byStoreC.map;
+  const m={};for(const st of allStores)m[st]=[];
+  for(const r of rows)if(m[r.store_name])m[r.store_name].push(r);
+  _byStoreC={src:rawData,plat:curPlat,fp,map:m};
+  return m;
+}
+// 合计行合并数组：按「可见门店清单」字符串键复用，避免筛选/排序重绘时重建数组导致 calcV 缓存全失效
+const _flatWM=new WeakMap();  // byStore -> Map(门店清单键 -> 合并行)
 function flatRows(visibleStores,byStore){
-  let m=_flatWM.get(visibleStores);
-  if(!m){m=new WeakMap();_flatWM.set(visibleStores,m)}
-  let a=m.get(byStore);
-  if(!a){a=visibleStores.flatMap(st=>byStore[st]||[]);m.set(byStore,a)}
+  let m=_flatWM.get(byStore);
+  if(!m){m=new Map();_flatWM.set(byStore,m)}
+  const k=visibleStores.join('\u0001');
+  let a=m.get(k);
+  if(!a){
+    if(m.size>60)m.clear();  // 控制内存：只留最近 60 种筛选组合的数组引用
+    a=visibleStores.flatMap(st=>byStore[st]||[]);m.set(k,a);
+  }
   return a;
 }
 function totalVal(def,visibleStores,byStore,dates){
@@ -3469,16 +3510,13 @@ function renderBoard(){
   const dateLabel=curDates.length?(curDates[0]+(curDates.length>1?' ~ '+curDates[curDates.length-1]:'')):'无数据';
   const allStores=allStoresRaw();
   let stores=allStores.filter(st=>(!selStores.size||selStores.has(st))&&(!cityF||storeCity(st)===cityF)&&focusMatch(st)&&regionMatch(st,curPlat));
-  const byStore={};for(const st of allStores)byStore[st]=[];
-  for(const r of rows)if(byStore[r.store_name])byStore[r.store_name].push(r);
+  const byStore=boardByStore(rows,allStores);
   // 列筛选
   stores=stores.filter(st=>applyColFilter(st,defs,byStore,curDates,period,mds));
   // 供指标趋势弹窗复用同一份筛选口径与取数
   boardCtx={curPlat,stores,byStore,defs,curDates,period,mds,byStoreAll:byStore};
-  // 导出缓存：与本次渲染共用同一份筛选后的 stores / gdefs / 排序结果
-  const expGroups=[];
-  const expNum=(d,v)=>{if(v==null)return '';if(isRateDef(d))return Math.round(normRate(v)*10000)/100;if(isDecimalDef(d))return Math.round(v*100)/100;return Math.round(v)};
-  const expMom=(d,m)=>m==null?'':(d.abs?Math.round(m*10)/10:Math.round(m*10000)/100);  // abs=绝对分差(保留1位)；率型*100=pp；数值型*100=%
+  // 导出只记口径上下文，数值等真正点「导出Excel」时再算（懒计算，重绘不再白跑一轮全量）
+  const expGroupDefs=[];
   // 三大板块
   const groups=SUPER_GROUPS[curPlat]||[];
   const scoreNew=scoreOvrActive(curDates);
@@ -3538,7 +3576,7 @@ function renderBoard(){
       html+=`<td class="trend-cell" data-m="${esc(d.n)}" data-s="__ALL__" title="点击看趋势">${fmtMetric(d,v)}<br>${ms}</td>`;
     }
     html+='</tr>';
-    const valsByDef={};for(const d of gdefs)valsByDef[d.n]=stores.map(st=>dispVal(byStore,st,d,curDates));
+    const binsByDef={};for(const d of gdefs){if(COLOR_KEYS[curPlat].includes(d.n))binsByDef[d.n]=csBins(d,stores.map(st=>dispVal(byStore,st,d,curDates)))}
     for(const st of sorted){
       const sid=storeIdOf(curPlat,st);
       html+=`<tr><td class="id-col">${esc(sid||'-')}</td><td class="name-col" title="${esc(st)}">${esc(st)}${issue[st]>=2?' <span style="color:#dc2626">⚠</span>':''}</td>`;
@@ -3547,26 +3585,16 @@ function renderBoard(){
         const m=momVal(byStore,st,d,period,mds);
         const cl=momClass(d,m);
         const ms=m==null?'<span class="muted">-</span>':`<span class="${cl}">${momText(d,m)}</span>`;
-        const csc=csClass(d,v,valsByDef[d.n]);
+        const csc=csClass(d,v,binsByDef[d.n]);
         html+=`<td class="${csc} trend-cell" data-m="${esc(d.n)}" data-s="${esc(st)}" title="点击看趋势">${fmtMetric(d,v)}<br>${ms}</td>`;
       }
       html+='</tr>';
     }
     html+='</tbody></table></div></div>';
-    // —— 导出数据收集（与本次渲染共用 stores/sorted/gdefs，保证所见即所得）——
-    // 按「门店」索引存值，供横向宽表把3个板块按同一家店拼成一行
-    const expDefs=gdefs.map(d=>({n:d.n,rate:isRateDef(d),abs:!!d.abs}));
-    const expTot=['','合计（'+stores.length+'店）',''];
-    gdefs.forEach(d=>{expTot.push(expNum(d,totalDispVal(d,stores,byStore,curDates)),expMom(d,totalMom(d,stores,byStore,period,mds)))});
-    const expMap={};  // 店 → [值,环比,值,环比...]
-    for(const st of stores){
-      const row=[];
-      for(const d of gdefs)row.push(expNum(d,dispVal(byStore,st,d,curDates)), expMom(d,momVal(byStore,st,d,period,mds)));
-      expMap[st]=row;
-    }
-    expGroups.push({name:grp.name,defs:expDefs,total:expTot,map:expMap});
+    expGroupDefs.push({name:grp.name,defs:gdefs});
   }
-  boardExportCache={plat:curPlat,dateLabel,period,groups:expGroups,storeList:[...stores]};
+  boardExportCache={plat:curPlat,dateLabel,period,storeList:[...stores],
+    groupDefs:expGroupDefs,byStore,curDates,mds};
   // ===== 优先诊断清单：跨全部板块按问题分排序，列出最该诊断的商家 =====
   html+=renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds);
   el.className='';el.innerHTML=html;fixStickyHeads(el);
@@ -3650,9 +3678,10 @@ function exportPriorityDiag(){
 // 导出数据看板当前筛选结果为 xlsx：3个板块横向拼成一个宽表（一行=一店，值/环比分列，纯数字），顶部一行合计
 function exportBoardExcel(){
   if(!meCan('can_export')){toast('没有数据导出权限，请联系管理员开通');return}
-  if(!boardExportCache||!boardExportCache.groups.length){toast('暂无可导出的数据，请先上传原始数据');return}
-  const {plat,dateLabel,period,groups,storeList}=boardExportCache;
+  if(!boardExportCache||!boardExportCache.groupDefs.length){toast('暂无可导出的数据，请先上传原始数据');return}
+  const {plat,dateLabel,period,storeList}=boardExportCache;
   if(typeof XLSX==='undefined'){toast('表格组件未加载，无法导出');return}
+  const groups=buildExportGroups(boardExportCache);
   // 表头：商家ID/门店/城市类型 + 各板块所有指标（值、环比交替）；指标名前带板块序号避免重名
   const head=['商家ID','门店','城市类型'];
   groups.forEach((g,gi)=>g.defs.forEach(d=>{
