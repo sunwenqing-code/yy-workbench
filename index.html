@@ -91,6 +91,10 @@ tr:hover td{background:#fafbff}
 .board-hero h2{margin:0;font-size:17px;color:#3730a3}
 .board-hero .sub{font-size:12px;color:#6b7280}
 .board-filters{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;padding:12px 14px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+/* 看板页筛选条吸顶：贴在 header(56px) 下方；汇总页与美团/闪购看板同一条规则生效。
+   z-index 低于 header(20)/modal(50)/日期浮层(9999)，高于表头(4)；不加 overflow 以保留门店多选、按周日历等 absolute 浮层 */
+#view-board .board-filters{position:sticky;top:56px;z-index:12;box-shadow:0 6px 14px rgba(15,23,42,.06)}
+@media (max-height:620px){#view-board .board-filters{position:static;box-shadow:none}}  /* 矮屏不占可视区 */
 .board-filters .fgroup>label{font-weight:600;color:#374151}
 .board-filters select,.board-filters .ms-trigger{background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:7px 10px;font-size:12px;min-width:140px}
 .btn-ghost{font-size:11px;padding:7px 12px;border:1px solid #d1d5db;background:#fff;border-radius:6px;cursor:pointer;color:#6b7280}
@@ -331,7 +335,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.27</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.28</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
