@@ -320,7 +320,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 <div id="login">
   <div id="loginBox">
     <h1 id="loginTitle">芋圆壹号 · 运营工作台</h1>
-    <div class="grp-tabs" id="loginGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
+    <div class="grp-tabs" id="loginGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <p>团队协同 · 数据同步 · 动作跟进</p>
     <div class="field"><label>姓名</label><input id="loginName" placeholder="如：文卿"></div>
     <div class="field"><label>密码</label><input id="loginPass" type="password" placeholder="初始密码 1234"></div>
@@ -331,8 +331,8 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.18</span></div>
-    <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.19</span></div>
+    <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
       <button data-view="diagMt">美团单店诊断</button>
@@ -645,6 +645,36 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
       <input type="file" id="storeCsvFile" accept=".csv" class="hidden">
     </div>
   </main>
+  <!-- ===== 全品牌只读视图（独立数据 wy_all_*，不碰现有两组） ===== -->
+  <div id="allView" class="hidden" style="padding:16px 22px 40px">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <span style="font-size:17px;font-weight:700">全品牌数据看板</span>
+      <span style="font-size:11px;color:#7c3aed;background:#f5f3ff;padding:2px 8px;border-radius:10px">只读 · 实体店口径 · 双平台并列</span>
+      <span id="allUpdated" style="font-size:11px;color:var(--muted)"></span>
+      <span style="margin-left:auto;font-size:11px;color:var(--muted)">同一家实体店同时开美团与闪购，归为一行；某平台零单记 0 不剔除</span>
+    </div>
+    <div class="card" style="margin-bottom:12px">
+      <div class="toolbar" style="flex-wrap:wrap;gap:8px">
+        <label style="font-size:12px">日期
+          <input type="date" id="abStart" style="padding:4px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px">
+          <span style="color:var(--muted)">~</span>
+          <input type="date" id="abEnd" style="padding:4px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px">
+        </label>
+        <select id="abPlat" onchange="abRender()" style="padding:5px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px">
+          <option value="all">双平台合计</option><option value="美团">仅美团</option><option value="闪购">仅淘宝闪购</option>
+        </select>
+        <select id="abCtype" onchange="abRender()" style="padding:5px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px">
+          <option value="">全部类型</option><option value="直营">直营</option><option value="代理商">代理商</option><option value="未标注">未标注</option>
+        </select>
+        <select id="abProv" onchange="abOnProv()" style="padding:5px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px"><option value="">全部省份</option></select>
+        <select id="abCity" onchange="abRender()" style="padding:5px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px"><option value="">全部城市</option></select>
+        <select id="abBd" onchange="abRender()" style="padding:5px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px"><option value="">全部BD</option></select>
+        <input id="abSearch" placeholder="搜门店名" oninput="abRender()" style="padding:5px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;width:150px">
+        <button class="btn" onclick="abInitDates(true)">重置</button>
+      </div>
+    </div>
+    <div id="abBody"></div>
+  </div>
 </div>
 
 <div id="drillMask" class="modal" style="display:none"><div class="box" style="width:720px;max-height:85vh;overflow:auto" id="drillBox"></div></div>
@@ -655,10 +685,10 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 <script>
 const SUPA_URL='https://hlqlpbzouoifqbdzeojr.supabase.co';
 // ===== 一组 / 二组 切换：同库不同表前缀与 token 头，数据/动作/待办/档案/评分完全隔离 =====
-let curGrp='一组';  // '一组' | '二组'
+let curGrp='一组';  // '一组' | '二组' | '全品牌'
 let PFX='wy_', HDR='x-wy-token';
-const GRPS=['一组','二组'];
-const GRP_PFX={'一组':'wy_','二组':'wy2_'};  // 统一登录后仅用于双写切表名前缀
+const GRPS=['一组','二组','全品牌'];
+const GRP_PFX={'一组':'wy_','二组':'wy2_','全品牌':'wy_all_'};  // 统一登录后仅用于双写切表名前缀
 // 只拉目标组 raw_data（轻量，不触发整页渲染），按该组名单过滤作校验基准
 async function loadRawOnly(){
   const pfx=PFX,COLS='platform,data_date,store_name,fields,uploaded_by,created_at';
@@ -685,8 +715,8 @@ async function withGrp(grp,fn){
   finally{curGrp=save.curGrp;PFX=save.PFX;rawData=save.rawData}
 }
 
-try{const g=localStorage.getItem('wy_cur_group');if(g==='一组'||g==='二组')curGrp=g}catch(e){}
-PFX=curGrp==='二组'?'wy2_':'wy_';  // 令牌头统一 x-wy-token，一份账号打通两组
+try{const g=localStorage.getItem('wy_cur_group');if(GRPS.includes(g))curGrp=g}catch(e){}
+PFX=GRP_PFX[curGrp];  // 令牌头统一 x-wy-token，一份账号打通各组
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhscWxwYnpvdW9pZnFiZHplb2pyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODM0MzIsImV4cCI6MjEwMDc1OTQzMn0.TJJ0HXgS_uEaUkL3wR4ZGp3mYbdRIwwVQLfNiHogUB0';
 let sb=null, me=null, acts=[], todos=[], stores=[], members=[];
 const ACT_TYPES=['活动调整','价格调整','商品上下架','评价回复','客诉处理','配送优化','其他'];
@@ -733,7 +763,8 @@ async function login(){
     sb=supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:{[HDR]:(me.token||'')}}});
     $('login').classList.add('hidden');$('app').classList.remove('hidden');
     applyMeUI();
-    await loadAll(); subscribe();
+    if(curGrp==='全品牌')await loadAllBrand();
+    else{await loadAll(); subscribe();}
   }catch(e){
     const isFetch=/fetch|network|Failed/i.test(e.message||'');
     const inApp=location.protocol==='file:'&&/MicroMessenger|wxwork|WeChat/i.test(navigator.userAgent);
@@ -748,14 +779,19 @@ async function login(){
 }
 // ===== 一组 / 二组 切换 =====
 function syncGroupUI(){
-  const is2=curGrp==='二组';
+  const isAll=curGrp==='全品牌', is2=curGrp==='二组';
   document.querySelectorAll('.grp-tabs button').forEach(b=>b.classList.toggle('on',b.dataset.grp===curGrp));
-  document.title=(is2?'二组':'芋圆壹号')+' · 外卖运营工作台';
-  const gn=$('grpName');if(gn)gn.textContent=is2?'二组':'芋圆壹号';
-  const lt=$('loginTitle');if(lt)lt.textContent=(is2?'二组':'芋圆壹号')+' · 运营工作台';
+  document.title=(isAll?'全品牌':is2?'二组':'芋圆壹号')+' · 外卖运营工作台';
+  const gn=$('grpName');if(gn)gn.textContent=isAll?'全品牌':is2?'二组':'芋圆壹号';
+  const lt=$('loginTitle');if(lt)lt.textContent=(isAll?'全品牌':is2?'二组':'芋圆壹号')+' · 运营工作台';
   const upMt=$('upMt'),upSg=$('upSg');
   if(upMt)upMt.textContent='上传美团数据源（同步两组）';
   if(upSg)upSg.textContent='上传闪购数据源（同步两组）';
+  // 全品牌只读视图：隐藏主看板与导航，显示独立 allView
+  const av=$('allView'),mn=document.querySelector('#app>main'),nv=document.querySelector('#app>header nav');
+  if(av)av.classList.toggle('hidden',!isAll);
+  if(mn)mn.classList.toggle('hidden',isAll);
+  if(nv)nv.style.display=isAll?'none':'';
 }
 function resetGroupLocal(){
   UNDO_KEY=PFX+'undo_stack';REDO_KEY=PFX+'redo_stack';
@@ -780,16 +816,20 @@ function boardUpdatedInit(){
 let grpCache={};
 const GRP_CACHE_TTL=15*60*1000;
 async function switchGroup(g){
-  if(g!=='一组'&&g!=='二组')return;
+  if(!GRPS.includes(g))return;
   if(g===curGrp)return;
   try{if(sb)sb.removeAllChannels()}catch(e){}  // 不 await，避免订阅退订阻塞切组
-  curGrp=g;PFX=g==='二组'?'wy2_':'wy_';  // 令牌头统一 x-wy-token
+  curGrp=g;PFX=GRP_PFX[g];  // 令牌头统一 x-wy-token
   try{localStorage.setItem('wy_cur_group',g)}catch(e){}
   syncGroupUI();resetGroupLocal();
   if(me){
-    // 一份账号打通两组：命中内存缓存立即渲染，后台再静默刷新
+    // 一份账号打通各组：命中内存缓存立即渲染，后台再静默刷新
     $('login').classList.add('hidden');$('app').classList.remove('hidden');
     applyMeUI();updateUndoUI();
+    if(g==='全品牌'){
+      await loadAllBrand();
+      return;
+    }
     const hit=grpCache[g];
     if(hit){
       hydrateSnap(hit.snap);
@@ -5057,6 +5097,204 @@ $('summaryContent').addEventListener('click',e=>{
   const t=e.target.closest&&e.target.closest('.sm-trend-cell');
   if(t)openSmTrend(t.dataset.k,t.dataset.st||'__ALL__');
 });
+
+// ============================================================
+// 全品牌只读第三视图（独立表 wy_all_raw_data / wy_all_stores）
+// 实体店主键 entity_key：一家实体店同时开美团+闪购归为一行，某平台零单记 0
+// 指标口径沿用 smPoint / METRIC_DEFS，涨红跌绿，环比同期
+// ============================================================
+let allRows=[], allStores=[], allCache=null;
+const abRevField=p=>p==='美团'?'订单收入':'收入';
+function abFval(r,f){ // 按行自身平台取字段，不依赖全局 curPlat
+  const n=r._num||(rowFields(r),r._num);
+  let k=f;
+  const alias={'入店人数':'进店人数','入店新客':'新客进店人数','入店老客':'老客进店人数','曝光新客':'新客曝光人数','曝光老客':'老客曝光人数','下单新客':'新客下单人数','下单老客':'老客下单人数'};
+  if(r.platform==='闪购'&&alias[f]&&n[alias[f]]!=null)k=alias[f];
+  return n[k]||0;
+}
+function abNum(p){return function(r,f){return abFval(r,f)}}
+async function loadAllBrand(){
+  const COLS='platform,data_date,store_name,store_id,entity_key,fields';
+  try{
+    const [st,raw1]=await Promise.all([
+      api('wy_stores?select=*',{},'wy_all_').catch(()=>[]),
+      apiCount('wy_raw_data?select='+COLS+'&order=data_date&limit=1000&offset=0','wy_all_')
+    ]);
+    let rows=raw1.rows.slice();
+    if(raw1.total>1000){
+      const offs=[];for(let off=1000;off<raw1.total&&off<40000;off+=1000)offs.push(off);
+      const parts=await Promise.all(offs.map(off=>api(`wy_raw_data?select=${COLS}&order=data_date&limit=1000&offset=${off}`,{},'wy_all_').catch(()=>[])));
+      parts.forEach(p=>rows=rows.concat(p));
+    }
+    allStores=st;allRows=rows;allRows.forEach(rowFields);
+    allCache={ts:Date.now(),rows,stores:st};
+    const ds=[...new Set(rows.map(r=>r.data_date))].sort();
+    const bu=$('allUpdated');if(bu)bu.textContent=ds.length?('数据 '+ds[0]+' ~ '+ds[ds.length-1]+' · '+rows.length.toLocaleString('zh-CN')+' 行 · '+st.length+' 家实体店'):'云端暂无全品牌数据（请先跑建表补丁并导入）';
+    abInitFilters();
+    abRender();
+  }catch(e){const bu=$('allUpdated');if(bu)bu.textContent='加载失败：'+String(e.message||'').slice(0,100)}
+}
+function abInitFilters(){
+  const ds=[...new Set(allRows.map(r=>r.data_date))].sort();
+  if(!ds.length)return;
+  const s=$('abStart'),e=$('abEnd');
+  if(!s.value||!ds.includes(s.value))s.value=ds[Math.max(0,ds.length-21)];
+  if(!e.value||!ds.includes(e.value))e.value=ds[ds.length-1];
+  s.min=ds[0];s.max=ds[ds.length-1];e.min=ds[0];e.max=ds[ds.length-1];
+  const prov=[...new Set(allStores.map(x=>x.prov).filter(Boolean))].sort();
+  const city=[...new Set(allStores.map(x=>x.city).filter(Boolean))].sort();
+  const bd=[...new Set(allStores.map(x=>x.bd).filter(Boolean))].sort();
+  const fill=(id,arr,keep)=>{const el=$(id);if(!el)return;const cur=keep||'';el.innerHTML='<option value="">全部</option>'+arr.map(v=>`<option ${v===cur?'selected':''}>${esc(v)}</option>`).join('')};
+  fill('abProv',prov,$('abProv').value);fill('abCity',city,$('abCity').value);fill('abBd',bd,$('abBd').value);
+}
+function abInitDates(reset){if(reset){$('abStart').value='';$('abEnd').value='';abInitFilters()}abRender()}
+function abOnProv(){
+  const pv=$('abProv').value;
+  const city=[...new Set(allStores.filter(x=>!pv||x.prov===pv).map(x=>x.city).filter(Boolean))].sort();
+  const el=$('abCity');if(el)el.innerHTML='<option value="">全部</option>'+city.map(v=>`<option ${v===el.value?'selected':''}>${esc(v)}</option>`).join('');
+  abRender();
+}
+function abDates(){
+  const ds=[...new Set(allRows.map(r=>r.data_date))].sort();if(!ds.length)return[];
+  const s=$('abStart').value,e=$('abEnd').value;
+  return ds.filter(d=>d>=(s||ds[0])&&d<=(e||ds[ds.length-1]));
+}
+function abShift(ds){
+  const n=ds.length;const all=[...new Set(allRows.map(r=>r.data_date))].sort();
+  const i0=all.indexOf(ds[0]);return all.slice(Math.max(0,i0-n),i0);
+}
+function abStoresFiltered(){
+  const pv=$('abProv').value,ct=$('abCtype').value,ci=$('abCity').value,bd=$('abBd').value,q=($('abSearch').value||'').trim().toLowerCase();
+  return allStores.filter(x=>(!pv||x.prov===pv)&&(!ct||(x.city_type||'未标注')===ct)&&(!ci||x.city===ci)&&(!bd||x.bd===bd)&&(!q||(x.main_name||'').toLowerCase().includes(q)||(x.mt_name||'').toLowerCase().includes(q)||(x.sg_name||'').toLowerCase().includes(q)));
+}
+function abRowsFiltered(useDates){
+  const ds=useDates===false?null:new Set(abDates()),keys=new Set(abStoresFiltered().map(x=>x.entity_key));
+  const plat=$('abPlat').value;
+  return allRows.filter(r=>keys.has(r.entity_key)&&(!ds||ds.has(r.data_date))&&(plat==='all'||r.platform===plat));
+}
+function abPoint(rows,dates){
+  const ds=new Set(dates),plats=$('abPlat').value==='all'?['美团','闪购']:[$('abPlat').value];
+  let rev=0,order=0,expo=0,enter=0,buy=0,den=0,nTot=0,nMer=0,nPlat=0,mtRev=0,sgRev=0;
+  const repVals=[];
+  for(const p of plats){
+    const prs=rows.filter(r=>r.platform===p&&ds.has(r.data_date));if(!prs.length)continue;
+    const last=[...new Set(prs.map(r=>r.data_date))].sort().reverse()[0];
+    const dv=prs.filter(r=>r.data_date===last).map(r=>abFval(r,p==='美团'?'复购率':'近30日复购率')).filter(v=>v>0);
+    if(dv.length)repVals.push(dv.reduce((a,b)=>a+b,0)/dv.length);
+    let pr=0;
+    for(const r of prs){
+      const v=abFval(r,abRevField(p));rev+=v;pr+=v;
+      order+=abFval(r,'有效订单');expo+=abFval(r,'曝光人数');
+      enter+=abFval(r,p==='美团'?'入店人数':'进店人数');buy+=abFval(r,'下单人数');
+      if(p==='美团'){den+=abFval(r,'优惠前总额');nTot+=abFval(r,'活动补贴');nMer+=abFval(r,'商家活动支出');nPlat+=abFval(r,'平台活动补贴')}
+      else{den+=abFval(r,'营业额');nTot+=abFval(r,'活动总补贴');nMer+=abFval(r,'活动补贴')+abFval(r,'代金券补贴')+abFval(r,'配送费补贴');nPlat+=abFval(r,'饿了么补贴')+abFval(r,'代理商补贴')}
+    }
+    if(p==='美团')mtRev+=pr;else sgRev+=pr;
+  }
+  return {rev,order,expo,enter,buy,mtRev,sgRev,subTot:den?nTot/den:null,subMer:den?nMer/den:null,subPlat:den?nPlat/den:null,
+    cvr:expo?enter/expo:null,ocr:enter?buy/enter:null,rep:repVals.length?repVals.reduce((a,b)=>a+b,0)/repVals.length:null};
+}
+function abPct(c,p){return p?c/p-1:null}
+function abMoM(c,p){const v=abPct(c,p);if(v==null)return '<span class="muted">-</span>';const cl=v>0?'#dc2626':(v<0?'#16a34a':'#6b7280');return `<span style="color:${cl};font-size:11px">${v>0?'+':''}${(v*100).toFixed(1)}%</span>`}
+function abPp(c,p){if(c==null||p==null)return '<span class="muted">-</span>';const d=(c-p)*100;const cl=d>0?'#dc2626':(d<0?'#16a34a':'#6b7280');return `<span style="color:${cl};font-size:11px">${d>0?'+':''}${d.toFixed(1)}pp</span>`}
+function abRender(){
+  const box=$('abBody');if(!box)return;
+  const dates=abDates(),prev=abShift(dates),rows=abRowsFiltered(),st=abStoresFiltered(),rowsAll=abRowsFiltered(false);
+  if(!dates.length){box.innerHTML='<div class="card" style="padding:30px;text-align:center;color:var(--muted)">暂无数据</div>';return}
+  const cur=abPoint(rows,dates),bef=abPoint(rowsAll,prev);
+  // 在营实体店：当期实际有数据行的实体店数（按当前平台筛选）
+  const platF=$('abPlat').value;
+  const activeKeys=new Set(rows.filter(r=>platF==='all'||r.platform===platF).map(r=>r.entity_key));
+  const ordered=activeKeys.size||st.length;
+  const kpi=[
+    ['周期总营收','¥'+Math.round(cur.rev).toLocaleString('zh-CN'),abMoM(cur.rev,bef.rev)],
+    ['有效订单',Math.round(cur.order).toLocaleString('zh-CN'),abMoM(cur.order,bef.order)],
+    ['店均日收入','¥'+Math.round(cur.rev/dates.length/ordered).toLocaleString('zh-CN'),abMoM(cur.rev/dates.length/ordered,bef.rev/dates.length/ordered)],
+    ['在营实体店',ordered+' 家','<span style="font-size:11px;color:var(--muted)">当期有数据</span>'],
+    ['进店转化率',(cur.cvr*100).toFixed(1)+'%',abPp(cur.cvr,bef.cvr)],
+    ['下单转化率',(cur.ocr*100).toFixed(1)+'%',abPp(cur.ocr,bef.ocr)],
+    ['总计活动补贴率',(cur.subTot*100).toFixed(2)+'%',abPp(cur.subTot,bef.subTot)],
+    ['商家活动补贴率',(cur.subMer*100).toFixed(2)+'%',abPp(cur.subMer,bef.subMer)],
+    ['平台活动补贴率',(cur.subPlat*100).toFixed(2)+'%',abPp(cur.subPlat,bef.subPlat)],
+    ['近30日复购率',cur.rep==null?'-':(cur.rep*100).toFixed(1)+'%',abPp(cur.rep,bef.rep)],
+  ];
+  let h='<div class="card" style="margin-bottom:12px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">大盘概览</span><span style="font-size:11px;color:var(--muted);font-weight:400">'+dates[0]+' ~ '+dates[dates.length-1]+'（'+dates.length+'天）· 环比等天数前移 · 涨红跌绿 · 店均分母=当期在营实体店 '+ordered+' 家</span></div>';
+  h+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:10px">'+kpi.map(([n,v,m])=>`<div style="background:var(--bg2,#f8fafc);border:1px solid var(--line);border-radius:8px;padding:10px 12px"><div style="font-size:11px;color:var(--muted)">${n}</div><div style="font-size:19px;font-weight:700;margin:3px 0">${v}</div><div>${m}</div></div>`).join('')+'</div></div>';
+  // 趋势
+  h+=abTrendHtml(rows,dates);
+  // 分层
+  h+=abLayersHtml(rows,dates,st);
+  // 逐店排名
+  h+=abTableHtml(rows,dates,prev,st);
+  box.innerHTML=h;
+}
+function abTrendHtml(rows,dates){
+  const ds=dates,vals=ds.map(d=>abPoint(rows,[d]).rev),mx=Math.max(1,...vals);
+  const W=Math.max(640,ds.length*26),H=170,padL=52,padB=26,padT=12;
+  const x=i=>padL+(ds.length<2?W/2:i*(W-padL-16)/(ds.length-1));
+  const y=v=>padT+(H-padT-padB)*(1-v/mx);
+  const pts=vals.map((v,i)=>x(i)+','+y(v)).join(' ');
+  const area=`${padL},${H-padB} ${pts} ${x(ds.length-1)},${H-padB}`;
+  let g='';
+  for(let k=0;k<=3;k++){const v=mx*k/3,yy=y(v);g+=`<line x1="${padL}" y1="${yy}" x2="${W-16}" y2="${yy}" stroke="var(--line)" stroke-dasharray="3 3"/><text x="${padL-6}" y="${yy+4}" text-anchor="end" font-size="10" fill="var(--muted)">${k===0?'0':'¥'+Math.round(v).toLocaleString('zh-CN')}</text>`}
+  let lbl='';
+  const step=Math.max(1,Math.ceil(ds.length/12));
+  ds.forEach((d,i)=>{if(i%step===0||i===ds.length-1)lbl+=`<text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="10" fill="var(--muted)">${d.slice(5)}</text>`});
+  return `<div class="card" style="margin-bottom:12px"><div style="font-weight:600;font-size:14px;margin-bottom:8px">每日总营收趋势</div><div style="overflow:auto"><svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:${W}px;height:${H}px">${g}<polygon points="${area}" fill="rgba(59,130,246,.12)"/><polyline points="${pts}" fill="none" stroke="#3b82f6" stroke-width="2"/>${vals.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="2.5" fill="#3b82f6"><title>${ds[i]} ¥${Math.round(v).toLocaleString('zh-CN')}</title></circle>`).join('')}${lbl}</svg></div></div>`;
+}
+function abLayersHtml(rows,dates,st){
+  const ds=new Set(dates),keys=new Set(st.map(x=>x.entity_key));
+  const byKey={};
+  rows.forEach(r=>{if(!ds.has(r.data_date)||!keys.has(r.entity_key))return;const k=r.entity_key;if(!byKey[k])byKey[k]={mt:0,sg:0};byKey[k][r.platform==='美团'?'mt':'sg']+=abFval(r,abRevField(r.platform))});
+  const sm=st.map(x=>({...x,rev:(byKey[x.entity_key]?.mt||0)+(byKey[x.entity_key]?.sg||0)})).filter(x=>x.rev>0);
+  const total=sm.reduce((a,b)=>a+b.rev,0)||1;
+  const grp=(fn)=>{const m={};sm.forEach(x=>{const k=fn(x)||'未标注';m[k]=(m[k]||0)+x.rev});return Object.entries(m).sort((a,b)=>b[1]-a[1])};
+  const ct=grp(x=>x.city_type),city=grp(x=>x.city).slice(0,10),bd=grp(x=>x.bd).slice(0,12);
+  const sorted=[...sm].sort((a,b)=>b.rev-a.rev),n=sorted.length,cut1=Math.ceil(n/3),cut2=Math.ceil(n*2/3);
+  const tier=[['头部',sorted.slice(0,cut1)],['腰部',sorted.slice(cut1,cut2)],['尾部',sorted.slice(cut2)]];
+  const tbl=(title,arr)=>`<div style="flex:1;min-width:220px"><div style="font-weight:600;font-size:13px;margin-bottom:6px">${title}</div><table style="width:100%;font-size:12px;border-collapse:collapse">${arr.map(([k,v])=>`<tr><td style="padding:4px 0;border-bottom:1px solid var(--line)">${esc(k)}</td><td style="text-align:right;padding:4px 0;border-bottom:1px solid var(--line)">¥${Math.round(v).toLocaleString('zh-CN')}</td><td style="text-align:right;padding:4px 0;border-bottom:1px solid var(--line);color:var(--muted)">${(v/total*100).toFixed(1)}%</td></tr>`).join('')||'<tr><td style="color:var(--muted)">无</td></tr>'}</table></div>`;
+  const tierHtml=tier.map(([n,arr])=>{const v=arr.reduce((a,b)=>a+b.rev,0);return `<tr><td style="padding:4px 0;border-bottom:1px solid var(--line)">${n}</td><td style="text-align:right;padding:4px 0;border-bottom:1px solid var(--line)">${arr.length} 家</td><td style="text-align:right;padding:4px 0;border-bottom:1px solid var(--line)">¥${Math.round(v).toLocaleString('zh-CN')}</td><td style="text-align:right;padding:4px 0;border-bottom:1px solid var(--line);color:var(--muted)">${(v/total*100).toFixed(1)}%</td></tr>`}).join('');
+  return `<div class="card" style="margin-bottom:12px"><div style="font-weight:600;font-size:14px;margin-bottom:10px">分层结构</div><div style="display:flex;gap:20px;flex-wrap:wrap">${tbl('直营 / 代理',ct)}${tbl('城市 Top10',city)}${tbl('BD',bd)}<div style="flex:1;min-width:220px"><div style="font-weight:600;font-size:13px;margin-bottom:6px">营收档位（按实体店三等分）</div><table style="width:100%;font-size:12px;border-collapse:collapse"><tr><td style="color:var(--muted)">档位</td><td style="text-align:right;color:var(--muted)">店数</td><td style="text-align:right;color:var(--muted)">营收</td><td style="text-align:right;color:var(--muted)">占比</td></tr>${tierHtml}</table></div></div></div>`;
+}
+let abSort={k:'rev',d:'desc'};
+function abSetSort(k){abSort={k,d:abSort.k===k&&abSort.d==='desc'?'asc':'desc'};abRender()}
+function abTableHtml(rows,dates,prev,st){
+  const ds=new Set(dates),ps=new Set(prev),plat=$('abPlat').value;
+  const m={};
+  st.forEach(x=>m[x.entity_key]={...x,mt:0,sg:0,ord:0,prev:0,days:new Set()});
+  rows.forEach(r=>{const o=m[r.entity_key];if(!o||!ds.has(r.data_date))return;o[r.platform==='美团'?'mt':'sg']+=abFval(r,abRevField(r.platform));o.ord+=abFval(r,'有效订单');o.days.add(r.data_date)});
+  if(plat==='all'){
+    allRows.forEach(r=>{if(!m[r.entity_key]||!ps.has(r.data_date))return;m[r.entity_key].prev+=abFval(r,abRevField(r.platform))});
+  }
+  let arr=Object.values(m).map(x=>({...x,rev:x.mt+x.sg,days:x.days.size})).filter(x=>x.rev>0||x.days>0);
+  const k=abSort.k,dir=abSort.d==='desc'?-1:1;
+  arr.sort((a,b)=>((a[k]||0)-(b[k]||0))*dir);
+  const th=(label,key)=>`<th style="cursor:pointer;white-space:nowrap;padding:7px 8px;border-bottom:1px solid var(--line);text-align:right" onclick="abSetSort('${key}')">${label}${abSort.k===key?(abSort.d==='desc'?' ▼':' ▲'):''}</th>`;
+  let body=arr.slice(0,120).map(x=>{
+    const mom=x.prev?abPct(x.rev,x.prev):null;
+    const tag=x.both?'<span style="font-size:10px;color:#7c3aed;background:#f5f3ff;padding:1px 5px;border-radius:6px">双平台</span>':'';
+    return `<tr style="cursor:pointer" onclick="abDrill('${esc(x.entity_key)}')"><td style="padding:6px 8px;border-bottom:1px solid var(--line)"><b>${esc(x.main_name)}</b> ${tag}</td><td style="padding:6px 8px;border-bottom:1px solid var(--line);color:var(--muted)">${esc(x.city_type||'未标注')}</td><td style="padding:6px 8px;border-bottom:1px solid var(--line);color:var(--muted)">${esc(x.city)}</td><td style="padding:6px 8px;border-bottom:1px solid var(--line);color:var(--muted)">${esc(x.bd)}</td><td style="padding:6px 8px;border-bottom:1px solid var(--line);text-align:right">¥${Math.round(x.mt).toLocaleString('zh-CN')}</td><td style="padding:6px 8px;border-bottom:1px solid var(--line);text-align:right">¥${Math.round(x.sg).toLocaleString('zh-CN')}</td><td style="padding:6px 8px;border-bottom:1px solid var(--line);text-align:right"><b>¥${Math.round(x.rev).toLocaleString('zh-CN')}</b></td><td style="padding:6px 8px;border-bottom:1px solid var(--line);text-align:right">${Math.round(x.ord).toLocaleString('zh-CN')}</td><td style="padding:6px 8px;border-bottom:1px solid var(--line);text-align:right">${mom==null?'-':`<span style="color:${mom>0?'#dc2626':(mom<0?'#16a34a':'#6b7280')}">${mom>0?'+':''}${(mom*100).toFixed(1)}%</span>`}</td><td style="padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;color:var(--muted)">${x.days}天</td></tr>`;
+  }).join('');
+  return `<div class="card"><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span style="font-weight:600;font-size:14px">逐店排名（实体店 · 双平台并列）</span><span style="font-size:11px;color:var(--muted)">共 ${arr.length} 家有数据 · 显示前 120 · 点行看双平台逐日下钻</span></div><div style="overflow:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><tr><th style="text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)">实体店</th><th style="padding:7px 8px;border-bottom:1px solid var(--line)">类型</th><th style="padding:7px 8px;border-bottom:1px solid var(--line)">城市</th><th style="padding:7px 8px;border-bottom:1px solid var(--line)">BD</th>${th('美团营收','mt')}${th('闪购营收','sg')}${th('合计营收','rev')}${th('有效订单','ord')}${th('环比','prev')}${th('有单天数','days')}</tr>${body}</table></div></div>`;
+}
+function abDrill(key){
+  const x=allStores.find(s=>s.entity_key===key);if(!x)return;
+  const dates=abDates(),ds=new Set(dates),rs=allRows.filter(r=>r.entity_key===key&&ds.has(r.data_date));
+  const days=[...new Set(rs.map(r=>r.data_date))].sort();
+  const mtDays=days.filter(d=>rs.some(r=>r.data_date===d&&r.platform==='美团'));
+  const sgDays=days.filter(d=>rs.some(r=>r.data_date===d&&r.platform==='闪购'));
+  let h=`<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><b style="font-size:16px">${esc(x.main_name)}</b><span style="font-size:11px;color:var(--muted)">${esc(x.prov)} ${esc(x.city)} · ${esc(x.city_type||'未标注')}${x.bd?' · BD '+esc(x.bd):''}</span></div>`;
+  h+=`<div style="font-size:12px;color:var(--muted);margin-bottom:10px">美团：${esc(x.mt_name||'无')}（${x.mt_id||'-'}）　|　闪购：${esc(x.sg_name||'无')}（${x.sg_id||'-'}）</div>`;
+  const sum=(p,f)=>rs.filter(r=>r.platform===p).reduce((a,r)=>a+abFval(r,f),0);
+  const rowsMt=rs.filter(r=>r.platform==='美团'),rowsSg=rs.filter(r=>r.platform==='闪购');
+  const mtRev=sum('美团','订单收入'),sgRev=sum('闪购','收入'),mtOrd=sum('美团','有效订单'),sgOrd=sum('闪购','有效订单');
+  h+=`<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px"><div style="border:1px solid var(--line);border-radius:8px;padding:10px"><div style="color:#b45309;font-weight:600">美团</div><div style="font-size:16px;font-weight:700">¥${Math.round(mtRev).toLocaleString('zh-CN')} · ${Math.round(mtOrd)} 单</div><div style="font-size:11px;color:var(--muted)">有数据 ${mtDays.length} 天</div></div><div style="border:1px solid var(--line);border-radius:8px;padding:10px"><div style="color:#2563eb;font-weight:600">淘宝闪购</div><div style="font-size:16px;font-weight:700">¥${Math.round(sgRev).toLocaleString('zh-CN')} · ${Math.round(sgOrd)} 单</div><div style="font-size:11px;color:var(--muted)">有数据 ${sgDays.length} 天</div></div></div>`;
+  const daily=days.map(d=>{const mr=rs.find(r=>r.data_date===d&&r.platform==='美团'),sr=rs.find(r=>r.data_date===d&&r.platform==='闪购');return `<tr><td style="padding:4px 6px;border-bottom:1px solid var(--line)">${d}</td><td style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--line)">${mr?'¥'+Math.round(abFval(mr,'订单收入')).toLocaleString('zh-CN'):'-'}</td><td style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--line)">${mr?Math.round(abFval(mr,'有效订单')):'-'}</td><td style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--line)">${sr?'¥'+Math.round(abFval(sr,'收入')).toLocaleString('zh-CN'):'-'}</td><td style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--line)">${sr?Math.round(abFval(sr,'有效订单')):'-'}</td></tr>`}).join('');
+  h+=`<div style="max-height:300px;overflow:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><tr><th style="text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)">日期</th><th style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--line)">美团营收</th><th style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--line)">美团订单</th><th style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--line)">闪购营收</th><th style="text-align:right;padding:4px 6px;border-bottom:1px solid var(--line)">闪购订单</th></tr>${daily}</table></div>`;
+  $('drillBox').innerHTML=h;$('drillMask').style.display='flex';
+}
+$('abStart').addEventListener('change',abRender);
+$('abEnd').addEventListener('change',abRender);
 </script>
 </body>
 </html>
