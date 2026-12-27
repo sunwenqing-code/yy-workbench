@@ -8,7 +8,7 @@
 /* 首屏提速：两个组件改为按需加载，静态资源走 GitHub Pages 自带的 ETag 缓存。
    版本自检在 head 最早期并行发起，与页面解析同时进行（线上主页面才启用）。 */
 (function(){
-  window.__WY_VER='v1.32';
+  window.__WY_VER='v1.33';
   var online=/^https?:$/.test(location.protocol),
       demo=/(^|\/)demo\.html$/i.test(location.pathname);
   window.__WY_VER_CHECK=Promise.resolve(null);
@@ -346,7 +346,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.32</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.33</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -3932,8 +3932,8 @@ function diagGroup(name){
   if(/店铺分|店铺评分|体验分|质量分|满意度|得分|评价|商品|动销|优质|食品安全|回复率|出餐|营业时长|超时|投诉|差评|好评|中评/.test(n))return 2;
   return 4; // 其他未分类（放最后）
 }
-// 优先诊断清单排序：mom=环比跌幅 / abs=绝对值跌幅 / breadth=问题面广度
-let priSort={mode:'mom',dir:'desc'};
+// 优先诊断清单排序：impact=营收跌幅占比(默认，文卿 2026-12-28 ⑥选公式①) / mom=环比跌幅 / abs=绝对值跌幅 / breadth=问题面广度
+let priSort={mode:'impact',dir:'desc'};
 let priFilter={level:'all',status:'all',minDrop:0};  // 优先级/诊断状态/最小跌幅筛选
 let diagStatus={};  // 诊断状态：{平台|门店: {s:状态, t:更新时间}}，云端为准，localStorage 离线兜底
 try{diagStatus=JSON.parse(localStorage.getItem(PFX+'diag_status')||'{}')}catch(e){}
@@ -4058,6 +4058,13 @@ function renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds){
     if(cv.ordDiff!=null&&cv.ordDiff<0&&avgPrev.ord>0)a+=Math.min(10,(-cv.ordDiff/avgPrev.ord)*3);
     absScore[st]=a;
   });
+  // 影响度 impact（文卿 2026-12-28 ⑥选公式①）：该店营收跌幅 ÷ 全店营收总跌幅
+  // 只统计「下跌店」的跌幅：上涨店不计入分子分母，避免互相抵消导致分母≈0 或为负；
+  // 结果即「该店贡献了整体营收损失的百分之几」，收入占比高且跌得多的自然靠前。
+  const dropRev={};let totalDrop=0;
+  stores.forEach(st=>{const d=coreVals[st].revDiff,v=(d!=null&&d<0)?-d:0;dropRev[st]=v;totalDrop+=v});
+  const impactScore={};
+  stores.forEach(st=>{impactScore[st]=totalDrop>0?dropRev[st]/totalDrop:0});
   // 其余指标问题分（次要拆解）——排除佣金/技术服务费
   const allDefs=defs.filter(d=>groups.some(g=>g.mods.includes(d.m))&&d.n!==revName&&d.n!=='有效订单'&&diagGroup(d.n)!==-1);
   const score={};const detail={};
@@ -4070,11 +4077,11 @@ function renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds){
     }
   }
   // 排序：按用户选的模式（环比跌幅/绝对值跌幅/问题面），升降序可切
-  const sortKey=x=>priSort.mode==='abs'?(absScore[x.st]||0):(priSort.mode==='breadth'?(x.score+x.core*0.5):x.core);
-  const tieKey=x=>priSort.mode==='abs'?x.core:(x.score||0);
+  const sortKey=x=>priSort.mode==='impact'?x.impact:(priSort.mode==='abs'?(absScore[x.st]||0):(priSort.mode==='breadth'?(x.score+x.core*0.5):x.core));
+  const tieKey=x=>priSort.mode==='impact'?x.core:(priSort.mode==='abs'?x.core:(x.score||0));
   const dir=priSort.dir==='desc'?-1:1;
-  const ranked=stores.map(st=>({st,core:core[st],abs:absScore[st]||0,score:score[st],bad2:detail[st].filter(x=>x.cl==='bad2').length,detail:detail[st],cv:coreVals[st]}))
-    .filter(x=>x.core>0||x.score>0||(x.abs>0))
+  const ranked=stores.map(st=>({st,core:core[st],abs:absScore[st]||0,impact:impactScore[st]||0,score:score[st],bad2:detail[st].filter(x=>x.cl==='bad2').length,detail:detail[st],cv:coreVals[st]}))
+    .filter(x=>x.core>0||x.score>0||(x.abs>0)||(x.impact>0))
     .sort((a,b)=>dir*(sortKey(a)-sortKey(b))||dir*(tieKey(a)-tieKey(b))||(b.bad2-a.bad2));
   // 双维度排名：环比榜 / 影响榜（绝对值）
   const byMom=[...ranked].sort((a,b)=>(b.core-a.core)||(b.score-a.score));
@@ -4089,8 +4096,8 @@ function renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds){
     if(priFilter.minDrop>0){const drops=[Math.abs(x.cv.rev||0),Math.abs(x.cv.ord||0)].map(v=>v*100);if(Math.max(...drops,0)<priFilter.minDrop)return false}
     return true;
   });
-  const modeLabel={mom:'环比跌幅',abs:'绝对值跌幅',breadth:'问题面广度'};
-  const sortBtns=[['mom','环比跌幅'],['abs','绝对值跌幅'],['breadth','问题面']].map(([k,l])=>`<button class="astat-tab ${priSort.mode===k?'on':''}" onclick="setPriSort('${k}')" style="padding:3px 9px;font-size:11px">${l}${priSort.mode===k?(priSort.dir==='desc'?'↓':'↑'):''}</button>`).join('');
+  const modeLabel={impact:'营收跌幅占比',mom:'环比跌幅',abs:'绝对值跌幅',breadth:'问题面广度'};
+  const sortBtns=[['impact','影响度'],['mom','环比跌幅'],['abs','绝对值跌幅'],['breadth','问题面']].map(([k,l])=>`<button class="astat-tab ${priSort.mode===k?'on':''}" onclick="setPriSort('${k}')" style="padding:3px 9px;font-size:11px">${l}${priSort.mode===k?(priSort.dir==='desc'?'↓':'↑'):''}</button>`).join('');
   const lvlBtns=[['all','全部'],['高','高'],['中','中'],['低','低']].map(([k,l])=>`<button class="astat-tab ${priFilter.level===k?'on':''}" onclick="setPriFilter('level','${k}')" style="padding:3px 8px;font-size:11px">${l}</button>`).join('');
   const statusOpts=['all',...DIAG_STATES].map(k=>`<option value="${k}" ${priFilter.status===k?'selected':''}>${k==='all'?'全部状态':k}</option>`).join('');
   const dropOpts=[[0,'不限跌幅'],[15,'跌超15%'],[30,'跌超30%'],[50,'跌超50%']].map(([v,l])=>`<option value="${v}" ${priFilter.minDrop===v?'selected':''}>${l}</option>`).join('');
@@ -4098,7 +4105,7 @@ function renderPriorityDiag(stores,defs,groups,byStore,curDates,period,mds){
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px"><h3 style="color:#c2410c;border-left-color:#f97316;margin:0">⑥ 优先诊断清单 <span class="mod-count">共 ${view.length}/${ranked.length} 店</span></h3><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="muted" style="font-size:11px">排序：</span>${sortBtns}<button class="btn" style="padding:3px 8px;font-size:11px" onclick="exportPriorityDiag()">导出清单</button></div></div>
     <div class="board-filters" style="margin:8px 0;background:#fff7ed;border:0;padding:0"><div class="fgroup"><label>优先级</label><div style="display:flex;gap:3px">${lvlBtns}</div></div><div class="fgroup"><label>诊断状态</label><select onchange="setPriFilter('status',this.value)" style="padding:3px 6px;font-size:11px">${statusOpts}</select></div><div class="fgroup"><label>跌幅门槛</label><select onchange="setPriFilter('minDrop',+this.value)" style="padding:3px 6px;font-size:11px">${dropOpts}</select></div></div>`;
   if(!view.length)return h+'<div class="diag-note">当前筛选条件下没有符合条件的商家，试试放宽筛选。</div></div>';
-  h+=`<div class="diag-note" style="margin-bottom:10px">当前按<b>${modeLabel[priSort.mode]}</b>${priSort.dir==='desc'?'从高到低':'从低到高'}排列。核心看<b>有效订单 + 营收收入</b>，排名列同时给「环比榜/影响榜」。点「去诊断」带入当前日期与周期。</div>`;
+  h+=`<div class="diag-note" style="margin-bottom:10px">当前按<b>${modeLabel[priSort.mode]}</b>${priSort.mode==='impact'?'（该店营收跌幅占全店营收总跌幅的比例，规模大且跌得多优先）':''}${priSort.dir==='desc'?'从高到低':'从低到高'}排列。核心看<b>有效订单 + 营收收入</b>，排名列同时给「环比榜/影响榜」。点「去诊断」带入当前日期与周期。</div>`;
   h+='<div class="tbl-wrap" data-tbl="__diag__"><table class="mod-table"><thead><tr><th>优先级</th><th>环比榜/影响榜</th><th>平台</th><th class="store-col">门店</th><th>有效订单</th><th>'+esc(revName)+'</th><th>'+(curPlat==='美团'?'综合体验分':'店铺评分')+'</th><th>其他下滑指标（流量漏斗 → 店铺评价商品 → 补贴率）</th><th>诊断状态</th><th>操作</th></tr></thead><tbody>';
   const grpName={1:'流量',2:'店铺/评价/商品',3:'补贴率',4:'其他'};
   view.forEach((x,i)=>{
