@@ -331,7 +331,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.22</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.23</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -943,6 +943,18 @@ async function fetchGroupSnap(){
       allRows=rec.rows;
       const bu=$('boardUpdated');if(bu)bu.textContent=`正在读取本地缓存 ${total} 行…`;
     }
+  }
+  // 服务端快照 RPC（全品牌快照RPC补丁.sql）：一次请求返回全量，替代 15 页分页。
+  // 补丁未跑 / 超时 / 签名不一致 → 静默回退分页，任何部署状态下都能正常用。
+  if(!allRows&&isAll){
+    try{
+      const rp=await api('rpc/wy_all_snapshot',{method:'POST',body:'{}'});
+      if(rp&&rp.sig===sig&&Array.isArray(rp.rows)&&rp.rows.length===total){
+        allRows=rp.rows;
+        const bu=$('boardUpdated');if(bu)bu.textContent=`服务端快照已返回 ${total} 行…`;
+        wyCachePut(cacheKey,{sig,rows:allRows,ts:Date.now()});
+      }
+    }catch(e){/* 未部署 RPC 或服务端超时：回退分页 */}
   }
   if(!allRows){
     allRows=[];
