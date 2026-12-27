@@ -3,12 +3,22 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<meta http-equiv="Pragma" content="no-cache">
-<meta http-equiv="Expires" content="0">
 <title>芋圆壹号 · 外卖运营工作台</title>
-<script src="supabase.min.js"></script>
-<script src="xlsx.full.min.js"></script>
+<script>
+/* 首屏提速：两个组件改为按需加载，静态资源走 GitHub Pages 自带的 ETag 缓存。
+   版本自检在 head 最早期并行发起，与页面解析同时进行（线上主页面才启用）。 */
+(function(){
+  window.__WY_VER='v1.30';
+  var online=/^https?:$/.test(location.protocol),
+      demo=/(^|\/)demo\.html$/i.test(location.pathname);
+  window.__WY_VER_CHECK=Promise.resolve(null);
+  if(!online||demo)return;
+  window.__WY_VER_CHECK=fetch('version.json?t='+Date.now(),{cache:'no-store'})
+    .then(function(r){return r.ok?r.json():null})
+    .then(function(j){return j&&j.v?String(j.v):null})
+    .catch(function(){return null});
+})();
+</script>
 <style>
 :root{--bg:#f5f6f8;--card:#fff;--line:#e3e6ea;--text:#1f2430;--muted:#6b7280;--blue:#2563eb;--green:#16a34a;--red:#dc2626;--amber:#d97706;--purple:#7c3aed}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -734,6 +744,47 @@ const today = () => new Date().toLocaleDateString('sv-SE');
 
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}
 function errmsg(e){let m=(e&&e.message)||String(e||'');try{const j=JSON.parse(m);if(j.message)m=j.message}catch(_){}if(/23514|check_violation|violates check constraint/i.test(m))return '这个值系统不允许，请刷新页面后重试';return m.slice(0,120)}
+// ===== 组件按需加载：首屏不下 861K 表格组件 / 218K Supabase 客户端 =====
+const _libP={};
+function ensureLib(src,ready){
+  if(ready())return Promise.resolve();
+  if(_libP[src])return _libP[src];
+  _libP[src]=new Promise((res,rej)=>{
+    const s=document.createElement('script');s.src=src;s.async=true;
+    s.onload=()=>ready()?res():(_libP[src]=null,rej(new Error('组件加载失败：'+src)));
+    s.onerror=()=>{_libP[src]=null;rej(new Error('组件加载失败，请检查网络后重试：'+src))};
+    document.head.appendChild(s);
+  });
+  return _libP[src];
+}
+const ensureXlsx=()=>ensureLib('xlsx.full.min.js',()=>typeof XLSX!=='undefined');
+const ensureSupabase=()=>ensureLib('supabase.min.js',()=>typeof supabase!=='undefined');
+// ===== 会话保持：刷新免登录（7 天），退出即清除 =====
+const SESS_KEY='wy_session', SESS_MS=7*86400000;
+function saveSession(){try{localStorage.setItem(SESS_KEY,JSON.stringify({me,ts:Date.now()}))}catch(e){}}
+function clearSession(){try{localStorage.removeItem(SESS_KEY)}catch(e){}}
+function readSession(){
+  try{const s=JSON.parse(localStorage.getItem(SESS_KEY)||'null');
+    if(!s||!s.me||!s.me.token||!s.me.name)return null;
+    if(Date.now()-Number(s.ts||0)>SESS_MS){clearSession();return null}
+    return s.me;
+  }catch(e){return null}
+}
+// 版本自检：发现新版先预取新页面到浏览器缓存，再瞬时切换（登录态已持久化，不会掉登录）
+let _verJumping=false;
+function watchVersion(){
+  if(!window.__WY_VER_CHECK)return;
+  window.__WY_VER_CHECK.then(v=>{
+    if(!v||v===window.__WY_VER||_verJumping)return;
+    // 防循环：若已尝试切到该版本但内容仍是旧的（CDN 传播延迟），本标签页不再重试
+    let jumped='';try{jumped=sessionStorage.getItem('wy_jumped_ver')||''}catch(e){}
+    if(jumped===v)return;
+    _verJumping=true;
+    try{sessionStorage.setItem('wy_jumped_ver',v)}catch(e){}
+    const target=location.pathname+'?v='+encodeURIComponent(v)+location.hash;
+    fetch(target,{cache:'default'}).catch(()=>{}).then(()=>{location.replace(target)});
+  });
+}
 function hd(){return {'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json',[HDR]:me?(me.token||''):'','Prefer':'return=representation'}}
 
 async function api(table,opts={},pfxOverride){
@@ -765,10 +816,8 @@ async function login(){
         can_upload:res.can_upload===true,can_manage_stores:res.can_manage_stores===true,
         can_batch_import:res.can_batch_import===true,can_export:res.can_export===true,
         can_manage_others:res.can_manage_others===true,can_assign_others:res.can_assign_others===true};
-    sb=supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:{[HDR]:(me.token||'')}}});
-    $('login').classList.add('hidden');$('app').classList.remove('hidden');
-    applyMeUI();
-    await loadAll(); subscribe();
+    saveSession();
+    await startApp();
   }catch(e){
     const isFetch=/fetch|network|Failed/i.test(e.message||'');
     const inApp=location.protocol==='file:'&&/MicroMessenger|wxwork|WeChat/i.test(navigator.userAgent);
@@ -780,6 +829,42 @@ async function login(){
     $('loginErr').textContent=tip;
     $('loginErr').style.whiteSpace='normal';$('loginErr').style.lineHeight='1.6';
   }
+}
+// 登录成功 / 会话恢复共用的进场流程
+async function startApp(){
+  await ensureSupabase();
+  sb=supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:{[HDR]:(me.token||'')}}});
+  $('login').classList.add('hidden');$('app').classList.remove('hidden');
+  applyMeUI();
+  await loadAll(); subscribe();
+}
+function doLogout(){
+  try{if(sb)sb.removeAllChannels()}catch(e){}
+  clearSession();grpCache={};me=null;sb=null;acts=todos=stores=[];
+  $('app').classList.add('hidden');$('login').classList.remove('hidden');$('loginErr').textContent='';
+}
+// 会话软校验：只有明确被拒/账号停用才回登录页，网络波动不踢人
+async function verifySession(){
+  try{
+    const r=await api('wy_members?select=name,active&limit=200');
+    if(Array.isArray(r)){
+      const mine=r.find(x=>x.name===me.name);
+      if(mine&&mine.active===false){doLogout();toast('账号已停用')}
+    }
+  }catch(e){if(/401|403|JWT|permission/i.test(e.message||''))doLogout()}
+}
+// 刷新免登录：会话有效就直接进场；版本自检在后台并行，不等它阻塞首屏
+async function resumeSession(){
+  if(SUPA_URL==='https://demo.invalid')return;   // 演示版不走真实会话
+  const m=readSession();if(!m)return;
+  me=m;
+  // 自检若已返回且是新版，先跳走，避免白取一遍数据
+  const v=await Promise.race([window.__WY_VER_CHECK||Promise.resolve(null),new Promise(r=>setTimeout(()=>r(null),800))]);
+  if(v&&v!==window.__WY_VER){
+    let jumped='';try{jumped=sessionStorage.getItem('wy_jumped_ver')||''}catch(e){}
+    if(jumped!==v){watchVersion();return}  // 即将跳到新版，先别白取一遍数据
+  }
+  try{await startApp();verifySession()}catch(e){doLogout()}
 }
 // ===== 一组 / 二组 切换 =====
 function syncGroupUI(){
@@ -2063,6 +2148,8 @@ function decodeCsv(buf){
 }
 async function uploadRaw(file,plat){
   try{
+    toast('正在准备表格组件...');
+    await ensureXlsx();
     toast('正在解析'+plat+'数据...');
     const isCsv=/\.csv$/i.test(file.name);
     const wb=isCsv?XLSX.read(decodeCsv(await file.arrayBuffer()),{type:'string',cellDates:true}):XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
@@ -2246,6 +2333,8 @@ function parseScoreSheet(ws){
 async function uploadScore(file){
   try{
     if(!meCan('can_upload')){toast('没有上传权限');return}
+    toast('正在准备表格组件...');
+    await ensureXlsx();
     toast('正在解析评分明细表...');
     const isCsv=/\.csv$/i.test(file.name);
     const wb=isCsv?XLSX.read(decodeCsv(await file.arrayBuffer()),{type:'string',cellDates:true}):XLSX.read(await file.arrayBuffer(),{type:'array'});
@@ -2324,6 +2413,8 @@ function parseMtScoreSheet(ws){
 async function uploadMtScore(file){
   try{
     if(!meCan('can_upload')){toast('没有上传权限');return}
+    toast('正在准备表格组件...');
+    await ensureXlsx();
     toast('正在解析美团评分表...');
     const isCsv=/\.csv$/i.test(file.name);
     const wb=isCsv?XLSX.read(decodeCsv(await file.arrayBuffer()),{type:'string',cellDates:true}):XLSX.read(await file.arrayBuffer(),{type:'array'});
@@ -3728,9 +3819,10 @@ function exportPriorityDiag(){
   toast('清单已导出');
 }
 // 导出数据看板当前筛选结果为 xlsx：3个板块横向拼成一个宽表（一行=一店，值/环比分列，纯数字），顶部一行合计
-function exportBoardExcel(){
+async function exportBoardExcel(){
   if(!meCan('can_export')){toast('没有数据导出权限，请联系管理员开通');return}
   if(!boardExportCache||!boardExportCache.groupDefs.length){toast('暂无可导出的数据，请先上传原始数据');return}
+  try{toast('正在准备表格组件...');await ensureXlsx()}catch(e){toast(e.message);return}
   const {plat,dateLabel,period,storeList}=boardExportCache;
   if(typeof XLSX==='undefined'){toast('表格组件未加载，无法导出');return}
   const groups=buildExportGroups(boardExportCache);
@@ -5276,7 +5368,7 @@ $('loginBtn').onclick=login;
 $('pwdBtn').onclick=openPwdModal;
 $('adminBtn').onclick=openAdminModal;
 $('adminBtn').style.display='none';
-$('logout').onclick=()=>{try{if(sb)sb.removeAllChannels()}catch(e){}grpCache={};me=null;sb=null;acts=todos=stores=[];$('app').classList.add('hidden');$('login').classList.remove('hidden');$('loginErr').textContent=''};
+$('logout').onclick=doLogout;
 document.querySelectorAll('header nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('header nav button').forEach(x=>x.classList.remove('on'));
   document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));
@@ -5528,6 +5620,8 @@ function abDrill(key){
 }
 $('abStart').addEventListener('change',abRender);
 $('abEnd').addEventListener('change',abRender);
+watchVersion();      // 后台检查我是否发布了新版
+resumeSession();     // 有有效会话则直接进场，刷新不用重新登录
 </script>
 <script>
 /* ============================================================
