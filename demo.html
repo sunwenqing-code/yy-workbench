@@ -900,6 +900,9 @@ async function wyCachePut(key,rec){
   }catch(e){}
 }
 
+function rpcSlow(){try{return Number(localStorage.getItem('wy_rpc_slow')||0)>Date.now()}catch(e){return false}}
+function markRpcSlow(){try{localStorage.setItem('wy_rpc_slow',String(Date.now()+10*60*1000))}catch(e){}}
+
 async function fetchGroupSnap(){
   const g=curGrp, pfx=PFX;
   const PERM_COLS=PERMS.map(p=>p.k).join(',');
@@ -911,7 +914,7 @@ async function fetchGroupSnap(){
   // 全品牌评分表：合并一组+二组两张评分表（按门店ID分流上传），去重后给全品牌用
   const SGC='store_id,store_name,city,comp_score,taste_score,taste_detail,pack_score,pack_detail,rebate_score,rebate_rate,food_score,msg_score,msg_rate,svc_score,updated_at';
   const MTC='store_id,store_name,city,comp_score,quality_score,service_score,taste_score,pack_score,rebate_score,rebate_rate,food_score,food_rate,msg_score,msg_rate,svc_score,svc_rate,old_score,review_cnt,updated_at';
-  const [a,t,st,mb,rawMeta,sc,sc2,mt,mt2,dg]=await Promise.all([
+  const [a,t,st,mb,rawMeta,sc,sc2,mt,mt2,dg,rpcStat]=await Promise.all([
     api('wy_actions?order=act_date.desc&limit=5000',{},pfx).catch(()=>[]),
     api('wy_todos?order=due_date&limit=5000',{},pfx).catch(()=>[]),
     api(isAll?'wy_stores?select=entity_key,main_name,prov,city,city_type,bd,mt_id,mt_name,sg_id,sg_name,both&limit=1000':'wy_stores?order=store_name',{},pfx).catch(()=>[]),
@@ -923,6 +926,8 @@ async function fetchGroupSnap(){
     api('wy_mt_score?select='+MTC,{},isAll?'wy_':pfx).catch(()=>null),
     isAll?api('wy_mt_score?select='+MTC,{},'wy2_').catch(()=>null):Promise.resolve(null),
     api('wy_diag_status?select=platform,store_name,status,actor,updated_at&limit=1000',{},pfx).catch(()=>[]),
+    // 服务端整包缓存状态（全品牌快照RPC补丁.sql v2 的视图）；补丁未跑时 404 → null
+    isAll?api('wy_all_snapshot_status?select=sig&limit=1',{},'wy_').catch(()=>null):Promise.resolve(null),
   ]);
   // 权限字段兼容：补丁未跑时整列不存在 → 降级重查基础字段，全员无权限
   let mb2=mb;
@@ -945,16 +950,23 @@ async function fetchGroupSnap(){
     }
   }
   // 服务端快照 RPC（全品牌快照RPC补丁.sql）：一次请求返回全量，替代 15 页分页。
-  // 补丁未跑 / 超时 / 签名不一致 → 静默回退分页，任何部署状态下都能正常用。
-  if(!allRows&&isAll){
+  // 补丁未跑 / 签名不一致 → 静默回退分页；超过 8s 则中断并 10 分钟内不再尝试，
+  // 保证服务端未预热（现算 21MB JSON 约 30s）时自动选更快的分页路径。
+  // 只有云端确认"当前签名的整包缓存已预热"才走 RPC：此时一次读一行，秒级返回。
+  // 未部署 v2 / 数据刚重导还没预热 → 直接分页，绝不撞上首次懒重算(约 30s)。
+  const rpcReady=isAll&&Array.isArray(rpcStat)&&rpcStat[0]&&rpcStat[0].sig===sig;
+  if(!allRows&&rpcReady&&!rpcSlow()){
+    const ctl=typeof AbortController!=='undefined'?new AbortController():null;
+    const timer=ctl?setTimeout(()=>ctl.abort(),8000):null;
     try{
-      const rp=await api('rpc/wy_all_snapshot',{method:'POST',body:'{}'});
+      const rp=await api('rpc/wy_all_snapshot',{method:'POST',body:'{}',...(ctl?{signal:ctl.signal}:{})});
       if(rp&&rp.sig===sig&&Array.isArray(rp.rows)&&rp.rows.length===total){
         allRows=rp.rows;
         const bu=$('boardUpdated');if(bu)bu.textContent=`服务端快照已返回 ${total} 行…`;
         wyCachePut(cacheKey,{sig,rows:allRows,ts:Date.now()});
       }
-    }catch(e){/* 未部署 RPC 或服务端超时：回退分页 */}
+    }catch(e){if(e&&(e.name==='AbortError'||/abort/i.test(String(e.message))))markRpcSlow()}
+    finally{if(timer)clearTimeout(timer)}
   }
   if(!allRows){
     allRows=[];
