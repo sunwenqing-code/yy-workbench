@@ -693,7 +693,7 @@ const GRP_PFX={'一组':'wy_','二组':'wy2_','全品牌':'wy_all_'};  // 统一
 async function loadRawOnly(){
   const pfx=PFX,COLS='platform,data_date,store_name,fields,uploaded_by,created_at';
   const firstRaw=await fetchRawPagesRaw(pfx,COLS);
-  rawData=firstRaw.filter(r=>allowIdSetOf(curGrp,r.platform).has(rowStoreId(r)));
+  rawData=curGrp==='全品牌'?firstRaw:firstRaw.filter(r=>allowIdSetOf(curGrp,r.platform).has(rowStoreId(r)));
   rawData.forEach(rowFields);
 }
 // 并发分页拉全量 raw_data（先 count=exact 拿总数，再并发拉剩余页；2个RTT替代逐页串行）
@@ -763,8 +763,7 @@ async function login(){
     sb=supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:{[HDR]:(me.token||'')}}});
     $('login').classList.add('hidden');$('app').classList.remove('hidden');
     applyMeUI();
-    if(curGrp==='全品牌')await loadAllBrand();
-    else{await loadAll(); subscribe();}
+    await loadAll(); subscribe();
   }catch(e){
     const isFetch=/fetch|network|Failed/i.test(e.message||'');
     const inApp=location.protocol==='file:'&&/MicroMessenger|wxwork|WeChat/i.test(navigator.userAgent);
@@ -787,11 +786,18 @@ function syncGroupUI(){
   const upMt=$('upMt'),upSg=$('upSg');
   if(upMt)upMt.textContent='上传美团数据源（同步两组）';
   if(upSg)upSg.textContent='上传闪购数据源（同步两组）';
-  // 全品牌只读视图：隐藏主看板与导航，显示独立 allView
+  // 全品牌复用主看板整套引擎（美团/闪购各看各平台门店、汇总按实体店双平台合计），
+  // 隐藏独立 allView，显示主看板与导航；动作/待办可读写，数据源上传与档案编辑隐藏。
   const av=$('allView'),mn=document.querySelector('#app>main'),nv=document.querySelector('#app>header nav');
-  if(av)av.classList.toggle('hidden',!isAll);
-  if(mn)mn.classList.toggle('hidden',isAll);
-  if(nv)nv.style.display=isAll?'none':'';
+  if(av)av.classList.toggle('hidden',true);
+  if(mn)mn.classList.toggle('hidden',false);
+  if(nv)nv.style.display='';
+  const hero=document.querySelector('.board-hero .ver-badge');
+  if(hero)hero.textContent=isAll?'全品牌 · 实体店双平台口径':(is2?'二组 · 逐店归因版':'逐店归因版 · 12/06');
+  const heroSub=document.querySelector('.board-hero .sub');
+  if(heroSub)heroSub.innerHTML=isAll
+    ?'按监控表口径自动计算 · 每家店逐指标诊断 · 美团/闪购各看各平台门店，汇总页按实体店合并双平台'
+    :'按监控表口径自动计算 · 每家店逐指标诊断 · <span class="star">★</span> 为你表格里设了色阶的重点指标';
 }
 function resetGroupLocal(){
   UNDO_KEY=PFX+'undo_stack';REDO_KEY=PFX+'redo_stack';
@@ -827,7 +833,7 @@ async function switchGroup(g){
     $('login').classList.add('hidden');$('app').classList.remove('hidden');
     applyMeUI();updateUndoUI();
     if(g==='全品牌'){
-      await loadAllBrand();
+      await loadAll();subscribe();
       return;
     }
     const hit=grpCache[g];
@@ -844,29 +850,41 @@ async function switchGroup(g){
   }
 }
 function applyMeUI(){
+  const isAll=curGrp==='全品牌';
   $('whoami').textContent=me.name+(me.role==='admin'?' · 管理员':' · 成员')+' · '+curGrp;
   $('adminBtn').style.display=me.role==='admin'?'':'none';
-  $('upMt').style.display=$('upSg').style.display=meCan('can_upload')?'':'none';
-  if($('upScore')){$('upScore').disabled=!meCan('can_upload');$('upScore').title=meCan('can_upload')?'上传淘宝闪购评分明细表（含满意度星级明细）':'没有上传数据源权限，请联系管理员开通'}
-  if($('upMtScore')){$('upMtScore').disabled=!meCan('can_upload');$('upMtScore').title=meCan('can_upload')?'上传美团新评分体系门店明细表':'没有上传数据源权限，请联系管理员开通'}
+  // 全品牌复用主看板引擎：数据源上传/档案编辑隐藏（只读数据），动作/待办可读写
+  const canUp=!isAll&&meCan('can_upload');
+  $('upMt').style.display=$('upSg').style.display=canUp?'':'none';
+  if($('upScore')){$('upScore').style.display=isAll?'none':'';$('upScore').disabled=!meCan('can_upload');$('upScore').title=meCan('can_upload')?'上传淘宝闪购评分明细表（含满意度星级明细）':'没有上传数据源权限，请联系管理员开通'}
+  if($('upMtScore')){$('upMtScore').style.display=isAll?'none':'';$('upMtScore').disabled=!meCan('can_upload');$('upMtScore').title=meCan('can_upload')?'上传美团新评分体系门店明细表':'没有上传数据源权限，请联系管理员开通'}
   $('boardExport').style.display=meCan('can_export')?'':'none';
-  $('batchImport').style.display=$('batchTodo').style.display=meCan('can_batch_import')?'':'none';
-  $('addStore').style.display=$('importStores').style.display=meCan('can_manage_stores')?'':'none';
+  $('batchImport').style.display=$('batchTodo').style.display=!isAll&&meCan('can_batch_import')?'':'none';
+  $('addStore').style.display=$('importStores').style.display=!isAll&&meCan('can_manage_stores')?'':'none';
 }
 let loadAllSeq=0;  // 并发锁：只认最后一次 loadAll 的结果，防止多次并发加载叠加导致数据翻倍
 // 拉取一组完整快照：第一波所有表并行(1个RTT) + raw_data 剩余页并发(1个RTT)，前缀锁定避免中途切组串数据
 async function fetchGroupSnap(){
   const g=curGrp, pfx=PFX;
   const PERM_COLS=PERMS.map(p=>p.k).join(',');
-  const RAW_COLS='platform,data_date,store_name,fields,uploaded_by,created_at';
-  const [a,t,st,mb,raw1,sc,mt,dg]=await Promise.all([
+  const isAll=g==='全品牌';
+  // 全品牌表结构：wy_all_raw_data 带 store_id/entity_key，无 uploaded_by
+  const RAW_COLS=isAll
+    ?'platform,data_date,store_name,store_id,entity_key,fields'
+    :'platform,data_date,store_name,fields,uploaded_by,created_at';
+  // 全品牌评分表：合并一组+二组两张评分表（按门店ID分流上传），去重后给全品牌用
+  const SGC='store_id,store_name,city,comp_score,taste_score,taste_detail,pack_score,pack_detail,rebate_score,rebate_rate,food_score,msg_score,msg_rate,svc_score,updated_at';
+  const MTC='store_id,store_name,city,comp_score,quality_score,service_score,taste_score,pack_score,rebate_score,rebate_rate,food_score,food_rate,msg_score,msg_rate,svc_score,svc_rate,old_score,review_cnt,updated_at';
+  const [a,t,st,mb,raw1,sc,sc2,mt,mt2,dg]=await Promise.all([
     api('wy_actions?order=act_date.desc&limit=5000',{},pfx).catch(()=>[]),
     api('wy_todos?order=due_date&limit=5000',{},pfx).catch(()=>[]),
-    api('wy_stores?order=store_name',{},pfx).catch(()=>[]),
+    api(isAll?'wy_stores?select=entity_key,main_name,prov,city,city_type,bd,mt_id,mt_name,sg_id,sg_name,both&limit=1000':'wy_stores?order=store_name',{},pfx).catch(()=>[]),
     api('wy_members?select=name,role,stores,scope,active,'+PERM_COLS,{},pfx).catch(()=>null),
     apiCount('wy_raw_data?select='+RAW_COLS+'&order=data_date&limit=1000&offset=0',pfx),
-    api('wy_score_detail?select=store_id,store_name,city,comp_score,taste_score,taste_detail,pack_score,pack_detail,rebate_score,rebate_rate,food_score,msg_score,msg_rate,svc_score,updated_at',{},pfx).catch(()=>null),
-    api('wy_mt_score?select=store_id,store_name,city,comp_score,quality_score,service_score,taste_score,pack_score,rebate_score,rebate_rate,food_score,food_rate,msg_score,msg_rate,svc_score,svc_rate,old_score,review_cnt,updated_at',{},pfx).catch(()=>null),
+    api('wy_score_detail?select='+SGC,{},isAll?'wy_':pfx).catch(()=>null),
+    isAll?api('wy_score_detail?select='+SGC,{},'wy2_').catch(()=>null):Promise.resolve(null),
+    api('wy_mt_score?select='+MTC,{},isAll?'wy_':pfx).catch(()=>null),
+    isAll?api('wy_mt_score?select='+MTC,{},'wy2_').catch(()=>null):Promise.resolve(null),
     api('wy_diag_status?select=platform,store_name,status,actor,updated_at&limit=1000',{},pfx).catch(()=>[]),
   ]);
   // 权限字段兼容：补丁未跑时整列不存在 → 降级重查基础字段，全员无权限
@@ -882,9 +900,28 @@ async function fetchGroupSnap(){
     const parts=await Promise.all(offs.map(off=>api(`wy_raw_data?select=${RAW_COLS}&order=data_date&limit=1000&offset=${off}`,{},pfx).catch(()=>[])));
     parts.forEach(p=>allRows=allRows.concat(p));
   }
-  return {grp:g,acts:a,todos:t,stores:st,members:mb2,
+  // 全品牌：把实体店档案展开成主看板期望的「按平台逐店」结构，供档案/白名单/城市类型复用
+  let storesRaw=st;
+  const mergeById=(x,y)=>{
+    if(!Array.isArray(x))return y;
+    if(!Array.isArray(y))return x;
+    const seen=new Set(x.map(r=>String(r.store_id||'').trim().replace(/\.0$/,'')));
+    return x.concat(y.filter(r=>!seen.has(String(r.store_id||'').trim().replace(/\.0$/,''))));
+  };
+  const scoreRowsAll=isAll?mergeById(sc,sc2):sc;
+  const mtScoreRowsAll=isAll?mergeById(mt,mt2):mt;
+  if(isAll&&Array.isArray(st)){
+    const arr=[];
+    for(const x of st){
+      const base={city_type:x.city_type,province:x.prov,city:x.city,owner:x.bd,note:'',entity_key:x.entity_key,main_name:x.main_name};
+      if(x.mt_name)arr.push({...base,store_name:x.mt_name,platform:'美团'});
+      if(x.sg_name)arr.push({...base,store_name:x.sg_name,platform:'闪购'});
+    }
+    storesRaw=arr;
+  }
+  return {grp:g,acts:a,todos:t,stores:storesRaw,members:mb2,
     rawData:g==='二组'?allRows.filter(inAllowList):allRows,
-    scoreRows:sc,mtScoreRows:mt,diagRows:dg};
+    scoreRows:scoreRowsAll,mtScoreRows:mtScoreRowsAll,diagRows:dg};
 }
 // 把快照落到全局并渲染（首次加载与切组命中缓存共用）
 function hydrateSnap(s){
@@ -932,8 +969,9 @@ function fmtScoreTs(ts){
 function scoreSnapMax(s){
   const key=x=>String(x||'').trim().replace(/\.0$/,'');
   const sgAllow=allowIdSetOf(curGrp,'闪购'),mtAllow=allowIdSetOf(curGrp,'美团');
-  const sg=(s.scoreRows||[]).filter(r=>sgAllow.has(key(r.store_id)));
-  const mt=(s.mtScoreRows||[]).filter(r=>mtAllow.has(key(r.store_id)));
+  const all=curGrp==='全品牌';
+  const sg=(s.scoreRows||[]).filter(r=>all||sgAllow.has(key(r.store_id)));
+  const mt=(s.mtScoreRows||[]).filter(r=>all||mtAllow.has(key(r.store_id)));
   const mx=rows=>rows.reduce((a,r)=>{
     const t=r.updated_at?new Date(r.updated_at).getTime():0;
     return t>a.t?{t:t,s:r.updated_at}:a;
@@ -1037,6 +1075,10 @@ function normReg(v,field){return field==='province'?normProv(v):String(v||'').tr
 // 原始数据行：美团用「省份/门店所在城市」，闪购用「省份/城市名称」
 function rowRegionVal(r,field){
   const f=rowFields(r);
+  if(curGrp==='全品牌'){
+    const v=field==='province'?f['_prov']:f['_city'];
+    return normReg(v,field);
+  }
   const v=field==='province'?f['省份']:(f['门店所在城市']||f['城市名称']||f['城市']||'');
   return normReg(v,field);
 }
@@ -1272,6 +1314,7 @@ const ALLOW_MT_IDS=new Set(['9100000000','9100000001','9100000002','9100000003',
 const ALLOW_SG_IDS=new Set(['9200000000','9200000001','9200000002','9200000003','9200000004','9200000005','9200000006','9200000007','9200000008','9200000009','9200000010','9200000011','9200000012','9200000013','9200000014','9200000015','9200000016','9200000017','9200000018','9200000019','9200000020','9200000021','9200000022']);
 function allowIdSet(plat){return curGrp==='二组'?(plat==='美团'?ALLOW_MT_IDS:ALLOW_SG_IDS):new Set()}
 function rowStoreId(r){
+  if(r.store_id)return String(r.store_id).trim().replace(/\.0$/,'');  // 全品牌行自带 store_id 列
   const f=rowFields(r);
   return String(f['门店id']||f['门店编号']||f['门店ID']||f['店铺ID']||'').trim().replace(/\.0$/,'');  // 兼容美团导出 21792871.0 这类浮点ID
 }
@@ -1280,6 +1323,7 @@ function inAllowList(r){const s=allowIdSet(r.platform);return !s.size||s.has(row
 const ALLOW1_MT_IDS=new Set(['9300000000','9300000001','9300000002','9300000003','9300000004','9300000005','9300000006','9300000007','9300000008','9300000009','9300000010','9300000011','9300000012','9300000013','9300000014','9300000015','9300000016','9300000017','9300000018','9300000019','9300000020','9300000021','9300000022','9300000023']);
 const ALLOW1_SG_IDS=new Set(['9400000000','9400000001','9400000002','9400000003','9400000004','9400000005','9400000006','9400000007','9400000008','9400000009','9400000010','9400000011','9400000012','9400000013','9400000014','9400000015','9400000016','9400000017','9400000018','9400000019','9400000020','9400000021','9400000022','9400000023']);
 function allowIdSetOf(grp,plat){
+  if(grp==='全品牌')return new Set();  // 全品牌不按组名单过滤
   if(grp==='二组')return plat==='美团'?ALLOW_MT_IDS:ALLOW_SG_IDS;
   return plat==='美团'?ALLOW1_MT_IDS:ALLOW1_SG_IDS;
 }
@@ -2204,9 +2248,9 @@ function storeIdByNameMap(){
   if(m)return m;
   m={};
   for(const r of rawData){
-    const f=rowFields(r);
-    let id=String(f['门店id']||f['门店编号']||f['门店ID']||'').trim();
-    if(!id)for(const k of Object.keys(f))if(/门店(编号|id|ID)$/i.test(k)&&String(f[k]).trim()){id=String(f[k]).trim();break}
+    let id=r.store_id?String(r.store_id).trim().replace(/\.0$/,''):'';
+    if(!id){const f=rowFields(r);id=String(f['门店id']||f['门店编号']||f['门店ID']||'').trim();
+      if(!id)for(const k of Object.keys(f))if(/门店(编号|id|ID)$/i.test(k)&&String(f[k]).trim()){id=String(f[k]).trim();break}}
     if(id)m[r.platform+'|'+normStore(r.store_name)]=id;
   }
   _storeIdMapWM.set(rawData,m);
@@ -2254,6 +2298,7 @@ function archivedNames(plat){
 }
 function resetArchWhite(){_archWhiteCache=null;_hiddenNames=null}
 function inArchive(plat,storeName){
+  if(curGrp==='全品牌')return true;  // 全品牌数据已按近30天双平台有单口径筛净，无需档案白名单再过滤
   if(!_hiddenNames)_hiddenNames=buildHiddenNames();
   if(_hiddenNames.has(normStore(storeName)))return false;  // 非负责店：全域剔除
   const white=archivedNames(plat);
@@ -2422,14 +2467,29 @@ const SM_PAIR_KEY={
   '31429065':'芋圆壹号(糖水·水果捞·尤溪店)','537900910':'芋圆壹号(糖水·水果捞·尤溪店)',
   '33850593':'芋圆壹号(马尾君竹路店)',    '1349244776':'芋圆壹号(马尾君竹路店)'   // 闪购：马尾店
 };
-function smStoreKey(r){return SM_PAIR_KEY[rowStoreId(r)]||normStore(r.store_name)}
+function smStoreKey(r){
+  if(curGrp==='全品牌'){
+    const e=r.entity_key||(rowFields(r)['_entity']);
+    const s=stores.find(x=>x.entity_key===e&&x.main_name);
+    return normStore(s?s.main_name:(e||r.store_name));
+  }
+  return SM_PAIR_KEY[rowStoreId(r)]||normStore(r.store_name);
+}
 // 跨平台别名 → 主店名（与汇总页同一口径）：动作卡片也用它分组，避免同店在两平台店名不同被拆成两张卡
 const _storeAliasWM=new WeakMap();
 function storeAliasMap(){
   let m=_storeAliasWM.get(rawData);
   if(m)return m;
   m={};
-  for(const r of rawData){const key=SM_PAIR_KEY[rowStoreId(r)];if(key)m[normStore(r.store_name)]=normStore(key)}
+  for(const r of rawData){
+    if(curGrp==='全品牌'){
+      const e=r.entity_key||(rowFields(r)['_entity']);
+      const s=stores.find(x=>x.entity_key===e&&x.main_name);
+      if(e)m[normStore(r.store_name)]=normStore(s?s.main_name:e);
+      continue;
+    }
+    const key=SM_PAIR_KEY[rowStoreId(r)];if(key)m[normStore(r.store_name)]=normStore(key)
+  }
   _storeAliasWM.set(rawData,m);
   return m;
 }
@@ -2450,8 +2510,8 @@ function smRowType(r){
   m[k]=v;return v;
 }
 function smCityTypeF(){return $('smCityType')?$('smCityType').value:''}
-function smRows(plat){const ids=multiStoreCfg.summary.sel,allow=allowIdSetOf(curGrp,plat),ct=smCityTypeF();
-  return rawData.filter(r=>r.platform===plat&&allow.has(rowStoreId(r))&&inArchive(plat,r.store_name)&&(!ids.size||ids.has(r.store_name)||[...ids].some(x=>normStore(x)===normStore(r.store_name)))&&focusMatch(r.store_name)&&regionMatch(r.store_name,r.platform,r)&&(!ct||smRowType(r)===ct))}
+function smRows(plat){const ids=multiStoreCfg.summary.sel,allow=allowIdSetOf(curGrp,plat),ct=smCityTypeF(),all=curGrp==='全品牌';
+  return rawData.filter(r=>r.platform===plat&&(all||allow.has(rowStoreId(r)))&&inArchive(plat,r.store_name)&&(!ids.size||ids.has(r.store_name)||[...ids].some(x=>normStore(x)===normStore(r.store_name)))&&focusMatch(r.store_name)&&regionMatch(r.store_name,r.platform,r)&&(!ct||smRowType(r)===ct))}
 function smVal(plat,dates,metric){const rows=smRows(plat).filter(r=>dates.includes(r.data_date));
   return rows.reduce((a,r)=>{const f=rowFields(r);return a+(metric==='order'?Number(f['有效订单']||0):Number(f[smField(plat)]||0))},0);
 }
@@ -2669,7 +2729,7 @@ function renderSummary(){
       const v=pick(g,r.c,r.c.rep),pv=pick(g,r[storeMomKey],r[storeMomKey].rep);
       return {v,mom:mcmp(g,v,pv)};
     });
-    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">商家明细（按门店）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 按${curGrp}负责门店名单（${allowIdSetOf(curGrp,'美团').size}家）${smCityTypeF()?' · 城市类型：'+smCityTypeF():''} · 同一家店两平台店名已合并 · 率型环比用pp · 复购率取区间最后一天值（存量型）· 补贴率沿用主看板口径。列头点击排序、下拉筛选/环比排序可叠加，点数值看该店折线趋势</span><span style="font-size:11px;color:var(--muted)">共 ${rowsStoreShown.length} 家</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
+    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">商家明细（按门店）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · ${curGrp==='全品牌'?'全品牌实体店口径（同一实体店两平台合并为一行）':'按'+curGrp+'负责门店名单（'+allowIdSetOf(curGrp,'美团').size+'家）'}${smCityTypeF()?' · 城市类型：'+smCityTypeF():''} · 同一家店两平台店名已合并 · 率型环比用pp · 复购率取区间最后一天值（存量型）· 补贴率沿用主看板口径。列头点击排序、下拉筛选/环比排序可叠加，点数值看该店折线趋势</span><span style="font-size:11px;color:var(--muted)">共 ${rowsStoreShown.length} 家</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
     // 店均日收入汇总条：分母=当前筛选口径下的门店数（城市类型/省份/门店多选等筛选都生效，跨平台同名店合并）
     {
       const ct=smCityTypeF();
@@ -4491,7 +4551,7 @@ function renderTodos(){
 function renderStores(){
   const rows=stores.filter(s=>visible(s.store_name)&&regionMatch(s.store_name,s.platform,s));
   $('storeCount').textContent=rows.length;
-  const canEdit=meCan('can_manage_stores');
+  const canEdit=meCan('can_manage_stores')&&curGrp!=='全品牌';
   $('storeBody').innerHTML=rows.length?rows.map(s=>`<tr>
     <td class="ck">${canEdit?`<input type="checkbox" class="rowSel" data-id="${s.id}" ${sel.store.has(s.id)?'checked':''} onchange="toggleSel('store',${s.id},this.checked)">`:''}</td>
     <td>${esc(s.store_name)}</td>
@@ -4706,7 +4766,7 @@ function dedupStores(){
   // 门店档案表为空时（如二组 wy2_stores 尚未导入），从当前组原始数据兜底出负责门店（已按名单过滤），
   // 保证动作/待办/账号管理的门店下拉可用，无需人工导档案
   if(!m.size&&rawData.length){
-    rawData.filter(r=>allowIdSetOf(curGrp,r.platform).has(rowStoreId(r))&&inArchive(r.platform,r.store_name)&&visible(r.store_name))
+    rawData.filter(r=>(curGrp==='全品牌'||allowIdSetOf(curGrp,r.platform).has(rowStoreId(r)))&&inArchive(r.platform,r.store_name)&&visible(r.store_name))
       .forEach(r=>add(r.store_name));
   }
   return [...m.values()].sort();
