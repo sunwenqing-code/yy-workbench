@@ -944,6 +944,18 @@ async function fetchGroupSnap(){
       const bu=$('boardUpdated');if(bu)bu.textContent=`正在读取本地缓存 ${total} 行…`;
     }
   }
+  // 服务端快照 RPC（全品牌快照RPC补丁.sql）：一次请求返回全量，替代 15 页分页。
+  // 补丁未跑 / 超时 / 签名不一致 → 静默回退分页，任何部署状态下都能正常用。
+  if(!allRows&&isAll){
+    try{
+      const rp=await api('rpc/wy_all_snapshot',{method:'POST',body:'{}'});
+      if(rp&&rp.sig===sig&&Array.isArray(rp.rows)&&rp.rows.length===total){
+        allRows=rp.rows;
+        const bu=$('boardUpdated');if(bu)bu.textContent=`服务端快照已返回 ${total} 行…`;
+        wyCachePut(cacheKey,{sig,rows:allRows,ts:Date.now()});
+      }
+    }catch(e){/* 未部署 RPC 或服务端超时：回退分页 */}
+  }
   if(!allRows){
     allRows=[];
     const offs=[];for(let off=0;off<total&&off<30000;off+=1000)offs.push(off);
