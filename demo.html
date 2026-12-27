@@ -91,10 +91,11 @@ tr:hover td{background:#fafbff}
 .board-hero h2{margin:0;font-size:17px;color:#3730a3}
 .board-hero .sub{font-size:12px;color:#6b7280}
 .board-filters{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;padding:12px 14px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
-/* 看板页筛选条吸顶：贴在 header(56px) 下方；汇总页与美团/闪购看板同一条规则生效。
+/* 筛选条吸顶：贴在 header(56px) 下方；汇总页 / 美团·闪购看板 / 两个单店诊断页同一条规则生效。
    z-index 低于 header(20)/modal(50)/日期浮层(9999)，高于表头(4)；不加 overflow 以保留门店多选、按周日历等 absolute 浮层 */
-#view-board .board-filters{position:sticky;top:56px;z-index:12;box-shadow:0 6px 14px rgba(15,23,42,.06)}
-@media (max-height:620px){#view-board .board-filters{position:static;box-shadow:none}}  /* 矮屏不占可视区 */
+#view-board .board-filters,#view-diagMt .board-filters,#view-diagSg .board-filters{position:sticky;top:56px;z-index:12;box-shadow:0 6px 14px rgba(15,23,42,.06)}
+@media (max-height:620px){#view-board .board-filters,#view-diagMt .board-filters,#view-diagSg .board-filters{position:static;box-shadow:none}}  /* 矮屏不占可视区 */
+/* 单店诊断：筛选条已移出工具栏卡片，成为 view 直接子元素，sticky 才有可粘的范围 */
 .board-filters .fgroup>label{font-weight:600;color:#374151}
 .board-filters select,.board-filters .ms-trigger{background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:7px 10px;font-size:12px;min-width:140px}
 .btn-ghost{font-size:11px;padding:7px 12px;border:1px solid #d1d5db;background:#fff;border-radius:6px;cursor:pointer;color:#6b7280}
@@ -453,14 +454,15 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
     <!-- 单店诊断：美团 / 闪购 两个 TAB 共用结构 -->
     <div id="view-diagMt" class="view">
-      <div class="card">
-        <div class="toolbar">
+      <div class="card" style="margin-bottom:10px">
+        <div class="toolbar" style="margin-bottom:0">
           <b style="font-size:15px">美团 · 单店诊断</b>
           <div class="spacer"></div>
           <button class="btn" id="diagMtMode" onclick="toggleDiagMode('美团')">切换：对外截图版</button>
           <button class="btn" onclick="copyDiagText('美团')">复制诊断文字</button>
         </div>
-        <div class="board-filters">
+      </div>
+      <div class="board-filters">
           <div class="fgroup" style="min-width:230px"><label>选择门店（可搜索）</label>
             <input type="text" id="diagMtSearch" placeholder="输入店名搜索…" oninput="filterDiagStore('美团')" style="width:100%;padding:6px 9px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
             <select id="diagMtStore" onchange="onDiagStoreChange('美团')" style="width:100%;min-width:210px;margin-top:4px"></select>
@@ -482,20 +484,20 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
           <div class="fgroup"><label>省份</label><select id="dsProvince" onchange="setRegionF('province',this.value)"><option value="">全部</option></select></div>
           <div class="fgroup"><label>地级市</label><select id="dsCity" onchange="setRegionF('city',this.value)"><option value="">全部</option></select></div>
           <div class="fgroup"><label>对比周期</label><select id="diagMtPeriod" onchange="renderDiag('美团')"><option value="日">日环比</option><option value="周">周环比</option><option value="月">月环比</option></select></div>
-        </div>
       </div>
       <div id="diagMtContent"></div>
     </div>
 
     <div id="view-diagSg" class="view">
-      <div class="card">
-        <div class="toolbar">
+      <div class="card" style="margin-bottom:10px">
+        <div class="toolbar" style="margin-bottom:0">
           <b style="font-size:15px">淘宝闪购 · 单店诊断</b>
           <div class="spacer"></div>
           <button class="btn" id="diagSgMode" onclick="toggleDiagMode('闪购')">切换：对外截图版</button>
           <button class="btn" onclick="copyDiagText('闪购')">复制诊断文字</button>
         </div>
-        <div class="board-filters">
+      </div>
+      <div class="board-filters">
           <div class="fgroup" style="min-width:230px"><label>选择门店（可搜索）</label>
             <input type="text" id="diagSgSearch" placeholder="输入店名搜索…" oninput="filterDiagStore('闪购')" style="width:100%;padding:6px 9px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
             <select id="diagSgStore" onchange="onDiagStoreChange('闪购')" style="width:100%;min-width:210px;margin-top:4px"></select>
@@ -517,7 +519,6 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
           <div class="fgroup"><label>省份</label><select id="dsProvinceSg" onchange="setRegionF('province',this.value)"><option value="">全部</option></select></div>
           <div class="fgroup"><label>地级市</label><select id="dsCitySg" onchange="setRegionF('city',this.value)"><option value="">全部</option></select></div>
           <div class="fgroup"><label>对比周期</label><select id="diagSgPeriod" onchange="renderDiag('闪购')"><option value="日">日环比</option><option value="周">周环比</option><option value="月">月环比</option></select></div>
-        </div>
       </div>
       <div id="diagSgContent"></div>
     </div>
