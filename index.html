@@ -331,7 +331,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.25</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.26</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -900,6 +900,25 @@ async function wyCachePut(key,rec){
   }catch(e){}
 }
 
+// 列式快照（全品牌快照RPC补丁_v3_列式.sql）：字段名只传一次，值走纯矩阵。
+// 前端按 cols 还原成与分页完全一致的行对象；空值等价于原字段缺失（fval 按 0 处理）。
+const SNAP_VER='v2';
+function decodeColSnap(p){
+  const cols=p.cols||[],vals=p.vals||[],out=new Array(vals.length);
+  for(let i=0;i<vals.length;i++){
+    const a=vals[i];
+    const r={platform:a[0],data_date:a[1],store_name:a[2],store_id:a[3],entity_key:a[4]};
+    const f={};
+    for(let j=5;j<cols.length;j++){
+      const v=a[j];
+      if(v!==''&&v!=null)f[cols[j]]=v;
+    }
+    r.fields=f;
+    out[i]=r;
+  }
+  return out;
+}
+
 function rpcSlow(){try{return Number(localStorage.getItem('wy_rpc_slow')||0)>Date.now()}catch(e){return false}}
 function markRpcSlow(){try{localStorage.setItem('wy_rpc_slow',String(Date.now()+10*60*1000))}catch(e){}}
 
@@ -954,14 +973,18 @@ async function fetchGroupSnap(){
   // 保证服务端未预热（现算 21MB JSON 约 30s）时自动选更快的分页路径。
   // 只有云端确认"当前签名的整包缓存已预热"才走 RPC：此时一次读一行，秒级返回。
   // 未部署 v2 / 数据刚重导还没预热 → 直接分页，绝不撞上首次懒重算(约 30s)。
-  const rpcReady=isAll&&Array.isArray(rpcStat)&&rpcStat[0]&&rpcStat[0].sig===sig;
+  const rpcSig=SNAP_VER+'|'+sig;  // 列式版本签名；状态视图仍是旧签名时说明 v3 未跑/未预热 → 自动回退分页
+  const rpcReady=isAll&&Array.isArray(rpcStat)&&rpcStat[0]&&rpcStat[0].sig===rpcSig;
   if(!allRows&&rpcReady&&!rpcSlow()){
     const ctl=typeof AbortController!=='undefined'?new AbortController():null;
     const timer=ctl?setTimeout(()=>ctl.abort(),8000):null;
     try{
       const rp=await api('rpc/wy_all_snapshot',{method:'POST',body:'{}',...(ctl?{signal:ctl.signal}:{})});
-      if(rp&&rp.sig===sig&&Array.isArray(rp.rows)&&rp.rows.length===total){
-        allRows=rp.rows;
+      // 兼容两种服务端版本：v3 列式(cols/vals) / v2 行式(rows)；签名不符一律忽略并回退分页
+      let rpRows=null;
+      if(rp&&rp.sig===rpcSig)rpRows=Array.isArray(rp.rows)?rp.rows:(rp.cols&&rp.vals?decodeColSnap(rp):null);
+      if(rpRows&&rpRows.length===total){
+        allRows=rpRows;
         const bu=$('boardUpdated');if(bu)bu.textContent=`服务端快照已返回 ${total} 行…`;
         wyCachePut(cacheKey,{sig,rows:allRows,ts:Date.now()});
       }
