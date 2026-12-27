@@ -331,7 +331,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.21</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.22</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -864,6 +864,42 @@ function applyMeUI(){
 }
 let loadAllSeq=0;  // 并发锁：只认最后一次 loadAll 的结果，防止多次并发加载叠加导致数据翻倍
 // 拉取一组完整快照：第一波所有表并行(1个RTT) + raw_data 剩余页并发(1个RTT)，前缀锁定避免中途切组串数据
+// ===== 逐日原始数据本地缓存（IndexedDB）=====
+// 全品牌 15007 行 ≈ 21MB，服务端单次查询上限 1000 行且每页 3~4s，重开页面重新分页要 ~17s。
+// 用云端「总行数 + 最大 id」做签名：签名不变直接读本地缓存（秒开），重导数据后签名变化自动失效。
+// file:// 或隐私模式下 IndexedDB 不可用 → 全部 try/catch 降级走网络，不影响本地双击打开。
+const WY_CACHE_DB='wy_dash_cache_v1', WY_CACHE_STORE='rawsnap';
+function wyCacheOpen(){
+  return new Promise((res,rej)=>{
+    if(typeof indexedDB==='undefined')return rej(new Error('no idb'));
+    let rq;try{rq=indexedDB.open(WY_CACHE_DB,1)}catch(e){return rej(e)}
+    rq.onupgradeneeded=()=>{try{if(!rq.result.objectStoreNames.contains(WY_CACHE_STORE))rq.result.createObjectStore(WY_CACHE_STORE)}catch(e){}};
+    rq.onsuccess=()=>res(rq.result);rq.onerror=()=>rej(rq.error||new Error('idb open fail'));
+    rq.onblocked=()=>rej(new Error('idb blocked'));
+  });
+}
+async function wyCacheGet(key){
+  try{
+    const db=await wyCacheOpen();
+    return await new Promise(res=>{
+      let done=false;const fin=v=>{if(!done){done=true;try{db.close()}catch(e){};res(v)}};
+      const tx=db.transaction(WY_CACHE_STORE,'readonly'),rq=tx.objectStore(WY_CACHE_STORE).get(key);
+      rq.onsuccess=()=>fin(rq.result||null);rq.onerror=()=>fin(null);tx.onerror=()=>fin(null);
+    });
+  }catch(e){return null}
+}
+async function wyCachePut(key,rec){
+  try{
+    const db=await wyCacheOpen();
+    await new Promise(res=>{
+      let done=false;const fin=()=>{if(!done){done=true;try{db.close()}catch(e){};res()}};
+      const tx=db.transaction(WY_CACHE_STORE,'readwrite');
+      try{tx.objectStore(WY_CACHE_STORE).put(rec,key)}catch(e){fin();return}
+      tx.oncomplete=fin;tx.onerror=fin;tx.onabort=fin;
+    });
+  }catch(e){}
+}
+
 async function fetchGroupSnap(){
   const g=curGrp, pfx=PFX;
   const PERM_COLS=PERMS.map(p=>p.k).join(',');
@@ -875,12 +911,13 @@ async function fetchGroupSnap(){
   // 全品牌评分表：合并一组+二组两张评分表（按门店ID分流上传），去重后给全品牌用
   const SGC='store_id,store_name,city,comp_score,taste_score,taste_detail,pack_score,pack_detail,rebate_score,rebate_rate,food_score,msg_score,msg_rate,svc_score,updated_at';
   const MTC='store_id,store_name,city,comp_score,quality_score,service_score,taste_score,pack_score,rebate_score,rebate_rate,food_score,food_rate,msg_score,msg_rate,svc_score,svc_rate,old_score,review_cnt,updated_at';
-  const [a,t,st,mb,raw1,sc,sc2,mt,mt2,dg]=await Promise.all([
+  const [a,t,st,mb,rawMeta,sc,sc2,mt,mt2,dg]=await Promise.all([
     api('wy_actions?order=act_date.desc&limit=5000',{},pfx).catch(()=>[]),
     api('wy_todos?order=due_date&limit=5000',{},pfx).catch(()=>[]),
     api(isAll?'wy_stores?select=entity_key,main_name,prov,city,city_type,bd,mt_id,mt_name,sg_id,sg_name,both&limit=1000':'wy_stores?order=store_name',{},pfx).catch(()=>[]),
     api('wy_members?select=name,role,stores,scope,active,'+PERM_COLS,{},pfx).catch(()=>null),
-    apiCount('wy_raw_data?select='+RAW_COLS+'&order=data_date,id&limit=1000&offset=0',pfx),
+    // 轻量元数据请求（1 行 + count=exact）：拿总行数与最大 id 作缓存签名，比拉 1000 行首页快 2.5s
+    apiCount('wy_raw_data?select=id&order=id.desc&limit=1',pfx),
     api('wy_score_detail?select='+SGC,{},isAll?'wy_':pfx).catch(()=>null),
     isAll?api('wy_score_detail?select='+SGC,{},'wy2_').catch(()=>null):Promise.resolve(null),
     api('wy_mt_score?select='+MTC,{},isAll?'wy_':pfx).catch(()=>null),
@@ -894,9 +931,22 @@ async function fetchGroupSnap(){
     try{mb2=(await api('wy_members?select=name,role,stores,scope,active',{},pfx)).map(x=>({...x,...zero}))}
     catch(e){mb2=[]}
   }
-  let allRows=raw1.rows.slice();
-  if(raw1.total>1000){
-    const offs=[];for(let off=1000;off<raw1.total&&off<20000;off+=1000)offs.push(off);
+  const total=rawMeta.total;
+  const sig=total+'|'+(rawMeta.rows&&rawMeta.rows[0]?rawMeta.rows[0].id:0);
+  const cacheKey=pfx+'raw';
+  const noCache=typeof location!=='undefined'&&/[?&](nocache|refresh)=1/.test(location.search||'');
+  let allRows=null;
+  // 缓存只对全品牌启用（一组/二组数据会随上传频繁变化，行数少本来也快）
+  if(isAll&&!noCache&&total>1000){
+    const rec=await wyCacheGet(cacheKey);
+    if(rec&&rec.sig===sig&&Array.isArray(rec.rows)&&rec.rows.length===total){
+      allRows=rec.rows;
+      const bu=$('boardUpdated');if(bu)bu.textContent=`正在读取本地缓存 ${total} 行…`;
+    }
+  }
+  if(!allRows){
+    allRows=[];
+    const offs=[];for(let off=0;off<total&&off<30000;off+=1000)offs.push(off);
     // 小批并发 + 失败重试：一次性并发十几页会打满 Supabase 连接池导致 statement timeout，
     // 旧逻辑把失败静默吞成空数组 → 只剩第一页，界面显示「无数据」但实际数据存在。
     const onePage=async(off)=>{
@@ -907,16 +957,17 @@ async function fetchGroupSnap(){
       }
     };
     const parts=[];
-    for(let i=0;i<offs.length;i+=4){
-      const batch=offs.slice(i,i+4);
+    for(let i=0;i<offs.length;i+=5){
+      const batch=offs.slice(i,i+5);
       parts.push(...await Promise.all(batch.map(onePage)));
-      const bu=$('boardUpdated');
-      if(bu)bu.textContent=`正在加载数据 ${Math.min(1000+parts.reduce((a,p)=>a+p.length,0),raw1.total)}/${raw1.total} 行…`;
+      const got=parts.reduce((a,p)=>a+p.length,0),bu=$('boardUpdated');
+      if(bu)bu.textContent=`正在加载数据 ${Math.min(got,total)}/${total} 行…`;
     }
     parts.forEach(p=>allRows=allRows.concat(p));
+    // 完整性兜底：宁可明确报错，也不把残缺数据当全量渲染出「假 0」
+    if(allRows.length<total)throw new Error(`数据不完整（${allRows.length}/${total} 行），请刷新重试`);
+    if(isAll)wyCachePut(cacheKey,{sig,rows:allRows,ts:Date.now()});  // 后台写，不阻塞渲染
   }
-  // 完整性兜底：宁可明确报错，也不把残缺数据当全量渲染出「假 0」
-  if(allRows.length<raw1.total)throw new Error(`数据不完整（${allRows.length}/${raw1.total} 行），请刷新重试`);
   // 全品牌：把实体店档案展开成主看板期望的「按平台逐店」结构，供档案/白名单/城市类型复用
   let storesRaw=st;
   const mergeById=(x,y)=>{
