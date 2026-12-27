@@ -8,7 +8,7 @@
 /* 首屏提速：两个组件改为按需加载，静态资源走 GitHub Pages 自带的 ETag 缓存。
    版本自检在 head 最早期并行发起，与页面解析同时进行（线上主页面才启用）。 */
 (function(){
-  window.__WY_VER='v1.31';
+  window.__WY_VER='v1.32';
   var online=/^https?:$/.test(location.protocol),
       demo=/(^|\/)demo\.html$/i.test(location.pathname);
   window.__WY_VER_CHECK=Promise.resolve(null);
@@ -2233,8 +2233,12 @@ async function allNormRecs(recs,plat){
          city_type:old.city_type||'',bd:old.bd||'',mt_id:old.mt_id||'',mt_name:old.mt_name||'',
          sg_id:old.sg_id||'',sg_name:old.sg_name||'',both:!!old.both};
       stores.set(ek,s)}
-    if(plat==='美团'){s.mt_id=id;s.mt_name=r.store_name;if(!s.main_name)s.main_name=r.store_name}
-    else{s.sg_id=id;s.sg_name=r.store_name;if(!s.main_name)s.main_name=r.store_name}
+    // 同一实体店可能并存多个平台门店ID（如温州|永嘉桥下美团 27258989 / 30061116 各 55 天）。
+    // 已有档案的 ID 一律保留、只补齐空侧，否则上传行顺序一变 mt_id 就在两个ID间抖动，
+    // 还会反复 upsert 整行触发 realtime 风暴。全品牌看板按 entity_key 汇总，不按档案ID过滤。
+    if(!s.main_name)s.main_name=r.store_name;
+    if(plat==='美团'){if(!s.mt_id){s.mt_id=id;s.mt_name=r.store_name}}
+    else{if(!s.sg_id){s.sg_id=id;s.sg_name=r.store_name}}
     s.both=!!(s.mt_id&&s.sg_id);
   }
   return{rows,skipped,stores,archByKey};
