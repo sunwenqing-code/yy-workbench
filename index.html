@@ -8,7 +8,7 @@
 /* 首屏提速：两个组件改为按需加载，静态资源走 GitHub Pages 自带的 ETag 缓存。
    版本自检在 head 最早期并行发起，与页面解析同时进行（线上主页面才启用）。 */
 (function(){
-  window.__WY_VER='v1.30';
+  window.__WY_VER='v1.31';
   var online=/^https?:$/.test(location.protocol),
       demo=/(^|\/)demo\.html$/i.test(location.pathname);
   window.__WY_VER_CHECK=Promise.resolve(null);
@@ -346,7 +346,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.30</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.31</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -815,7 +815,8 @@ async function login(){
     me={name:res.name,role:res.role,stores:Array.isArray(res.stores)?res.stores:[],token:res.token||'',scope:res.scope||'all',
         can_upload:res.can_upload===true,can_manage_stores:res.can_manage_stores===true,
         can_batch_import:res.can_batch_import===true,can_export:res.can_export===true,
-        can_manage_others:res.can_manage_others===true,can_assign_others:res.can_assign_others===true};
+        can_manage_others:res.can_manage_others===true,can_assign_others:res.can_assign_others===true,
+        can_upload_all:res.can_upload_all===true};
     saveSession();
     await startApp();
   }catch(e){
@@ -846,10 +847,16 @@ function doLogout(){
 // 会话软校验：只有明确被拒/账号停用才回登录页，网络波动不踢人
 async function verifySession(){
   try{
-    const r=await api('wy_members?select=name,active&limit=200');
+    const r=await api('wy_members?select=name,active,'+PERMS.map(p=>p.k).join(',')+'&limit=200');
     if(Array.isArray(r)){
       const mine=r.find(x=>x.name===me.name);
-      if(mine&&mine.active===false){doLogout();toast('账号已停用')}
+      if(mine&&mine.active===false){doLogout();toast('账号已停用');return}
+      // 会话存 7 天，权限可能在别处被改过：刷新时按云端同步，避免按钮显隐滞后
+      if(mine&&me){
+        let chg=false;
+        PERMS.forEach(p=>{const v=mine[p.k]===true;if(me[p.k]!==v){me[p.k]=v;chg=true}});
+        if(chg){saveSession();applyMeUI()}
+      }
     }
   }catch(e){if(/401|403|JWT|permission/i.test(e.message||''))doLogout()}
 }
@@ -874,8 +881,9 @@ function syncGroupUI(){
   const gn=$('grpName');if(gn)gn.textContent=isAll?'全品牌':is2?'二组':'芋圆壹号';
   const lt=$('loginTitle');if(lt)lt.textContent=(isAll?'全品牌':is2?'二组':'芋圆壹号')+' · 运营工作台';
   const upMt=$('upMt'),upSg=$('upSg');
-  if(upMt)upMt.textContent='上传美团数据源（同步两组）';
-  if(upSg)upSg.textContent='上传闪购数据源（同步两组）';
+  const upSuffix=isAll?'（同步全工作台）':'（同步两组）';
+  if(upMt)upMt.textContent='上传美团数据源'+upSuffix;
+  if(upSg)upSg.textContent='上传闪购数据源'+upSuffix;
   // 全品牌复用主看板整套引擎（美团/闪购各看各平台门店、汇总按实体店双平台合计），
   // 隐藏独立 allView，显示主看板与导航；动作/待办可读写，数据源上传与档案编辑隐藏。
   const av=$('allView'),mn=document.querySelector('#app>main'),nv=document.querySelector('#app>header nav');
@@ -939,15 +947,20 @@ async function switchGroup(g){
     updateUndoUI();
   }
 }
+// 上传入口权限按数据范围隔离：全品牌页用 can_upload_all，其他页用 can_upload
+function canUploadHere(){return meCan(curGrp==='全品牌'?'can_upload_all':'can_upload')}
 function applyMeUI(){
   const isAll=curGrp==='全品牌';
   $('whoami').textContent=me.name+(me.role==='admin'?' · 管理员':' · 成员')+' · '+curGrp;
   $('adminBtn').style.display=me.role==='admin'?'':'none';
-  // 全品牌复用主看板引擎：数据源上传/档案编辑隐藏（只读数据），动作/待办可读写
-  const canUp=!isAll&&meCan('can_upload');
+  // 上传权限按数据范围隔离：全品牌页四个上传按钮统一用 can_upload_all（后端 RLS 同款判断）
+  // 一组/二组页沿用 can_upload。一次上传按门店名单分流双写 + 全品牌全量规范化写入。
+  const canUp=meCan(isAll?'can_upload_all':'can_upload');
+  const upTip=isAll?'一次上传同步一组/二组/全品牌三套数据':'上传平台后台导出的原始数据';
   $('upMt').style.display=$('upSg').style.display=canUp?'':'none';
-  if($('upScore')){$('upScore').style.display=isAll?'none':'';$('upScore').disabled=!meCan('can_upload');$('upScore').title=meCan('can_upload')?'上传淘宝闪购评分明细表（含满意度星级明细）':'没有上传数据源权限，请联系管理员开通'}
-  if($('upMtScore')){$('upMtScore').style.display=isAll?'none':'';$('upMtScore').disabled=!meCan('can_upload');$('upMtScore').title=meCan('can_upload')?'上传美团新评分体系门店明细表':'没有上传数据源权限，请联系管理员开通'}
+  if(canUp){$('upMt').title=$('upSg').title=upTip}
+  if($('upScore')){$('upScore').style.display='';$('upScore').disabled=!canUp;$('upScore').title=canUp?'上传淘宝闪购评分明细表（含满意度星级明细）'+(isAll?'，按门店ID分流到一组/二组评分表':''):'没有上传数据源权限，请联系管理员开通'}
+  if($('upMtScore')){$('upMtScore').style.display='';$('upMtScore').disabled=!canUp;$('upMtScore').title=canUp?'上传美团新评分体系门店明细表'+(isAll?'，按门店ID分流到一组/二组评分表':''):'没有上传数据源权限，请联系管理员开通'}
   $('boardExport').style.display=meCan('can_export')?'':'none';
   $('batchImport').style.display=$('batchTodo').style.display=!isAll&&meCan('can_batch_import')?'':'none';
   $('addStore').style.display=$('importStores').style.display=!isAll&&meCan('can_manage_stores')?'':'none';
@@ -2165,6 +2178,125 @@ function decodeCsv(buf){
   if((txt.match(/\uFFFD/g)||[]).length>2)txt=new TextDecoder('gbk').decode(buf);
   return txt.replace(/^\uFEFF/,'');
 }
+// ===== 全品牌写入：实体店规范化（口径严格复刻 规范化全品牌数据.py）=====
+// 同一份平台导出表，一组/二组按名单分流双写，全品牌按「实体店」全量规范化后增量 upsert。
+// 绝不猜 entity_key：优先沿用云端档案已有键，再按 城市归一+店名核心+显式别名 生成。
+const ALL_ALIAS_MAP={
+  '丽水|松阳太平坊':'丽水|太平坊',
+  '台州|临海大田':'台州|大田',
+  '台州|温岭箬横':'台州|箬横台州温岭箬横人民西路北',
+  '宁波|宁海西':'宁波|西',
+  '宁波|慈溪上林坊':'宁波|上林坊',
+  '宁波|薛家南路':'宁波|甜品·薛家南路',
+  '温州|中金汇':'温州|乐清中金汇',
+  '温州|瑞安塘下':'温州|塘下',
+  '温州|鹿城时代':'温州|温州鹿城时代广场',
+  '福州|马尾':'福州|马尾君竹路'
+};
+function allNormProv(v){let s=String(v||'').replace(/\s+/g,'');for(const x of ['壮族自治区','回族自治区','维吾尔自治区','自治区','省','市'])if(s.endsWith(x))s=s.slice(0,-x.length);return s}
+function allNormCity(v){let s=String(v||'').trim();for(const x of ['市','地区','自治州'])if(s.endsWith(x))s=s.slice(0,-x.length);return s}
+function allCore(name){
+  let s=String(name||'').trim().replace(/（/g,'(').replace(/）/g,')');
+  for(const p of ['逗阵呷·','芋圆壹号·桃胶木薯炖奶','芋圆壹号','糖水·水果捞·','芋圆·水果捞·','·水果捞','·甜品·水果捞'])s=s.split(p).join('');
+  const m=s.match(/\(([^)]*)\)/);const c=m?m[1]:s;
+  return c.split('店').join('').trim();
+}
+function allNum(v){
+  let s=String(v==null?'':v).replace(/,/g,'').trim();
+  if(!s||['-','--','—','null','None','#VALUE!','#REF!','#DIV/0!','#NAME?','#N/A'].includes(s))return '';
+  const n=Number(s);return isFinite(n)?n:s;
+}
+function allEntityKey(city,name){
+  const c=allNormCity(city);let k=c+'|'+allCore(name);
+  return ALL_ALIAS_MAP[k]||k;
+}
+// 与 导入全品牌数据.py 的 NEED 同源：METRIC_DEFS 里 f/a/b/c 引用的字段 + _ 开头地域字段
+function allNeedFields(plat){
+  const need=new Set();
+  (METRIC_DEFS[plat]||[]).forEach(d=>{
+    ['f','a','b'].forEach(k=>{if(typeof d[k]==='string'&&d[k])need.add(d[k])});
+    if(Array.isArray(d.c))d.c.forEach(x=>{if(typeof x==='string'&&x)need.add(x)});
+  });
+  return need;
+}
+// 把 parseRaw 的行转成 wy_all_raw_data 行；地域缺失按 档案→城市字典 兜底，仍缺则跳过（不猜）
+async function allNormRecs(recs,plat){
+  const dict=new Map((plat==='美团'?MT_CITY_ROWS:SG_CITY_ROWS).map(r=>[String(r[0]),r]));
+  let arch=[];
+  try{arch=await api('wy_stores?select=entity_key,main_name,prov,city,city_type,bd,mt_id,mt_name,sg_id,sg_name,both&limit=1000',{},'wy_all_')}catch(e){}
+  const byId=new Map();
+  arch.forEach(x=>{const id=plat==='美团'?x.mt_id:x.sg_id;if(id)byId.set(String(id).trim(),x)});
+  const archByKey=new Map(arch.map(x=>[x.entity_key,x]));
+  const need=allNeedFields(plat),rows=[],skipped=[],stores=new Map();
+  for(const r of recs){
+    const f=typeof r.fields==='string'?JSON.parse(r.fields):(r.fields||{});
+    const id=String(r.store_id||'').trim().replace(/\.0$/,'');
+    // _city 存原始城市名（与 规范化全品牌数据.py 的 f['_city']=city 一致）；
+    // 归一只在算 entity_key 时做（allEntityKey 内部 norm_city），否则「温州市」等会被改值
+    let prov=allNormProv(f['省份']||''),city=String(f['门店所在城市']||f['城市名称']||f['城市']||'').trim();
+    const a=byId.get(id),d=dict.get(id);
+    if(!city&&a)city=String(a.city||'').trim();
+    if(!prov&&a)prov=allNormProv(a.prov||'');
+    if(!city&&d)city=String(d[3]||'').trim();
+    if(!prov&&d)prov=allNormProv(d[2]||'');
+    if(!id||!city){skipped.push(r);continue}
+    const ek=(a&&a.entity_key)||allEntityKey(city,r.store_name);
+    // 数值归一与 规范化全品牌数据.py 的 to_num 一致，保证列式缓存里同字段类型不混杂
+    const nf={};for(const [k,v] of Object.entries(f))if(need.has(k)||k.startsWith('_'))
+      nf[k]=k.startsWith('_')?v:allNum(v);
+    nf['_entity']=ek;nf['_prov']=prov;nf['_city']=city;
+    rows.push({platform:plat,data_date:r.data_date,store_name:r.store_name,store_id:id,entity_key:ek,fields:nf});
+    let s=stores.get(ek);
+    if(!s){const old=archByKey.get(ek)||{};
+      s={entity_key:ek,main_name:old.main_name||r.store_name,prov:old.prov||prov,city:old.city||city,
+         city_type:old.city_type||'',bd:old.bd||'',mt_id:old.mt_id||'',mt_name:old.mt_name||'',
+         sg_id:old.sg_id||'',sg_name:old.sg_name||'',both:!!old.both};
+      stores.set(ek,s)}
+    if(plat==='美团'){s.mt_id=id;s.mt_name=r.store_name;if(!s.main_name)s.main_name=r.store_name}
+    else{s.sg_id=id;s.sg_name=r.store_name;if(!s.main_name)s.main_name=r.store_name}
+    s.both=!!(s.mt_id&&s.sg_id);
+  }
+  return{rows,skipped,stores,archByKey};
+}
+// 后端实时权限校验：会话存 7 天，权限可能在别处被撤销；SQL 补丁未跑时 RPC 404 → 跳过全品牌写入
+async function allCanUpload(){try{return await api('rpc/wy_can_upload_all',{method:'POST',body:'{}'})===true}catch(e){return false}}
+// 上传成功后让云端缓存按新签名重算（约 10s），否则状态视图旧 sig 会让全品牌回退 20 页分页
+async function warmAllSnapshot(){
+  try{toast('正在刷新全品牌云端缓存（约 10 秒）…');await api('rpc/wy_all_snapshot',{method:'POST',body:'{}'});return true}
+  catch(e){toast('云端缓存刷新失败（不影响数据，下次打开会自动回退分页）：'+String(e.message||'').slice(0,80));return false}
+}
+// 全品牌增量写入：platform+data_date+store_id upsert；新店补档案行；不删历史、不重跑近30天筛选
+async function writeRawAll(recs,plat){
+  if(!await allCanUpload())return{skip:true,msg:'没有「上传全品牌数据」权限或权限补丁未跑，已跳过全品牌'};
+  const {rows,skipped,stores,archByKey}=await allNormRecs(recs,plat);
+  if(!rows.length)return{ok:0,skipped:skipped.length,stores:0,msg:'没有可写入全品牌的行（缺门店ID/城市）'};
+  // 同键去重保留最后一行，避免批量 upsert 23505
+  const dedup=new Map();rows.forEach(r=>dedup.set(plat+'|'+r.data_date+'|'+r.store_id,r));
+  const writeRows=[...dedup.values()];
+  let ok=0,fail=0;const BATCH=120;
+  for(let i=0;i<writeRows.length;i+=BATCH){
+    const chunk=writeRows.slice(i,i+BATCH);
+    try{
+      await api('wy_raw_data?on_conflict=platform,data_date,store_id',{method:'POST',
+        headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(chunk)},'wy_all_');
+      ok+=chunk.length;
+    }catch(e){
+      for(const r of chunk){try{await api('wy_raw_data?on_conflict=platform,data_date,store_id',{method:'POST',
+        headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([r])},'wy_all_');ok++}catch(e2){fail++}}
+    }
+    toast(`正在写入 全品牌 ${plat}：${Math.min(ok+fail,writeRows.length)}/${writeRows.length} 行…`);
+  }
+  // 只 upsert 有变化的档案行（新增店 / 补齐另一侧平台ID），避免每次上传重写 137 行触发 realtime 风暴
+  const patch=[...stores.values()].filter(s=>{
+    const old=archByKey.get(s.entity_key);
+    if(!old)return true;
+    return ['main_name','prov','city','mt_id','mt_name','sg_id','sg_name','both']
+      .some(k=>k==='both'?!!old[k]!==!!s[k]:(old[k]||'')!==(s[k]||''));
+  });
+  if(patch.length)await api('wy_stores?on_conflict=entity_key',{method:'POST',
+    headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(patch)},'wy_all_');
+  return{ok,fail,skipped:skipped.length,stores:patch.length};
+}
 async function uploadRaw(file,plat){
   try{
     toast('正在准备表格组件...');
@@ -2190,15 +2322,19 @@ async function uploadRaw(file,plat){
     const g1=recs.filter(r=>groupOfRow(r)==='一组');
     const g2=recs.filter(r=>groupOfRow(r)==='二组');
     const outCnt=recs.length-g1.length-g2.length;
-    if(!g1.length&&!g2.length){
-      toast(`这份${plat}文件里没有一组或二组名单内的门店（共 ${recs.length} 行均为名单外），未写入`);
+    // 一次上传同步三套表：一组/二组按名单分流，全品牌按实体店全量规范化增量写入
+    const allowAll=await allCanUpload();
+    if(!g1.length&&!g2.length&&!allowAll){
+      toast(`这份${plat}文件里没有一组或二组名单内的门店（共 ${recs.length} 行均为名单外），且没有全品牌上传权限，未写入`);
       return;
     }
     const plan=[];
     if(g1.length)plan.push(['一组',g1]);
     if(g2.length)plan.push(['二组',g2]);
     const planText=plan.map(([g,rows])=>`【${g}】${new Set(rows.map(r=>r.store_name)).size} 家店 / ${rows.length} 行`).join('\n');
-    if(!confirm(`${plat}：一份数据源按门店名单自动分流，将分别更新：\n${planText}${outCnt?`\n名单外 ${outCnt} 行（全公司其他门店）自动跳过`:''}\n\n按【日期+门店】追加更新，确认？`))return;
+    const allText=allowAll?`${planText?'\n':''}【全品牌】全量 ${recs.length} 行（按实体店规范化，增量 upsert，含名单外门店）`:'';
+    const outText=outCnt?`\n名单外 ${outCnt} 行：不写一组/二组${allowAll?'，但会进全品牌':''}`:'';
+    if(!confirm(`${plat}：一份数据源一次更新，将分别写入：\n${planText}${allText}${outText}\n\n按【日期+门店】追加更新，确认？`))return;
     // 逐组写入：临时切到该组上下文，复用原有全部校验/改名/写入/落库自检
     const results=[];
     for(const [grp,rows] of plan){
@@ -2207,6 +2343,14 @@ async function uploadRaw(file,plat){
       else if(r&&r.cancel)results.push(`${grp}：已取消`);
       else results.push(`${grp}：写入${r.ok}行${r.fail?'，失败'+r.fail:''}`);
     }
+    if(allowAll){
+      const ar=await writeRawAll(recs,plat);
+      if(ar.skip)results.push(`全品牌：${ar.msg}`);
+      else results.push(`全品牌：写入${ar.ok}行${ar.fail?'，失败'+ar.fail:''}${ar.skipped?'，缺地域跳过'+ar.skipped+'行':''}${ar.stores?'，档案更新'+ar.stores+'家':''}${ar.msg?'（'+ar.msg+'）':''}`);
+      // 云端列式缓存按新签名重算，别人打开不会退回 20 页分页
+      await warmAllSnapshot();
+    }
+    grpCache={};  // 三组内存快照全部失效，切组立即看到本次上传结果
     await loadAll();  // 恢复当前组上下文后刷新界面
     // 上传后把日期区间跳到刚传的最新日
     const upLatest=recs.map(r=>r.data_date).sort().pop();
@@ -2351,7 +2495,7 @@ function parseScoreSheet(ws){
 }
 async function uploadScore(file){
   try{
-    if(!meCan('can_upload')){toast('没有上传权限');return}
+    if(!canUploadHere()){toast('没有上传权限');return}
     toast('正在准备表格组件...');
     await ensureXlsx();
     toast('正在解析评分明细表...');
@@ -2431,7 +2575,7 @@ function parseMtScoreSheet(ws){
 }
 async function uploadMtScore(file){
   try{
-    if(!meCan('can_upload')){toast('没有上传权限');return}
+    if(!canUploadHere()){toast('没有上传权限');return}
     toast('正在准备表格组件...');
     await ensureXlsx();
     toast('正在解析美团评分表...');
@@ -5120,16 +5264,25 @@ const PERMS=[
   {k:'can_batch_import',  n:'批量导入动作/待办',s:'批量'},
   {k:'can_export',        n:'导出Excel',        s:'导出'},
   {k:'can_manage_others', n:'管理他人记录',     s:'他人'},
-  {k:'can_assign_others', n:'指派待办给他人',   s:'指派'}
+  {k:'can_assign_others', n:'指派待办给他人',   s:'指派'},
+  {k:'can_upload_all',    n:'上传全品牌数据',   s:'全品牌'}
 ];
 function meCan(k){return !!me&&(me.role==='admin'||me[k]===true)}
 function permTags(m){return PERMS.filter(p=>m&&m[p.k]).map(p=>p.s).join(' · ')||'—'}
 function permBoxes(m){return `<div class="row" style="flex-wrap:wrap"><label style="align-self:flex-start">功能权限</label><div style="flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;font-size:12px">${PERMS.map(p=>`<label style="font-weight:400"><input type="checkbox" class="permChk" data-k="${p.k}" ${m&&m[p.k]?'checked':''}> ${p.n}</label>`).join('')}</div></div>`}
 function collectPerms(){const o={};PERMS.forEach(p=>o[p.k]=false);document.querySelectorAll('.permChk:checked').forEach(x=>o[x.dataset.k]=true);return o}
-function savePerms(name){
+async function savePerms(name){
   const o=collectPerms();
-  return rpcFn('wy_admin_set_perms',{p_name:name,p_upload:o.can_upload,p_stores:o.can_manage_stores,
-    p_batch:o.can_batch_import,p_export:o.can_export,p_others:o.can_manage_others,p_assign:o.can_assign_others});
+  const base={p_name:name,p_upload:o.can_upload,p_stores:o.can_manage_stores,
+    p_batch:o.can_batch_import,p_export:o.can_export,p_others:o.can_manage_others,p_assign:o.can_assign_others};
+  // 全品牌上传权限补丁未跑时，旧函数只认 6 个开关；带 p_all 会报错 → 降级保存并提示
+  try{return await rpcFn('wy_admin_set_perms',{...base,p_all:o.can_upload_all})}
+  catch(e){
+    if(!/p_all|Could not find the function|42883|PGRST202|schema cache/i.test(String(e.message||'')))throw e;
+    await rpcFn('wy_admin_set_perms',base);
+    toast('原有权限已保存；「上传全品牌数据」需先跑 全品牌上传权限补丁.sql');
+    return{ok:true,degraded:true};
+  }
 }
 function openPwdModal(){
   openModal(`<h2>修改密码</h2>
@@ -5401,14 +5554,14 @@ document.querySelectorAll('#dfQuick button').forEach(b=>b.addEventListener('clic
 // 初始口径：与复盘统计默认「本周」对齐，避免上方统计和下方明细数量对不上
 dfMode='week';dfFrom='';dfTo='';dfSync();setAstatTabUI();
 ['tStatus','tAssignee'].forEach(id=>$(id).addEventListener('change',()=>{sel.todo.clear();renderTodos()}));
-$('upMt').onclick=()=>{if(!meCan('can_upload')){toast('没有上传数据源权限，请联系管理员开通');return}$('fileMt').click()};
-$('upSg').onclick=()=>{if(!meCan('can_upload')){toast('没有上传数据源权限，请联系管理员开通');return}$('fileSg').click()};
+$('upMt').onclick=()=>{if(!canUploadHere()){toast('没有上传数据源权限，请联系管理员开通');return}$('fileMt').click()};
+$('upSg').onclick=()=>{if(!canUploadHere()){toast('没有上传数据源权限，请联系管理员开通');return}$('fileSg').click()};
 let uploading=false;
 $('fileMt').onchange=e=>{if(e.target.files[0]&&!uploading){uploading=true;uploadRaw(e.target.files[0],'美团').finally(()=>uploading=false)}e.target.value=''};
 $('fileSg').onchange=e=>{if(e.target.files[0]&&!uploading){uploading=true;uploadRaw(e.target.files[0],'闪购').finally(()=>uploading=false)}e.target.value=''};
-$('upScore').onclick=()=>{if(!meCan('can_upload')){toast('没有上传权限，请联系管理员开通');return}$('fileScore').click()};
+$('upScore').onclick=()=>{if(!canUploadHere()){toast('没有上传权限，请联系管理员开通');return}$('fileScore').click()};
 $('fileScore').onchange=e=>{if(e.target.files[0]&&!uploading){uploading=true;uploadScore(e.target.files[0]).finally(()=>uploading=false)}e.target.value=''};
-$('upMtScore').onclick=()=>{if(!meCan('can_upload')){toast('没有上传权限，请联系管理员开通');return}$('fileMtScore').click()};
+$('upMtScore').onclick=()=>{if(!canUploadHere()){toast('没有上传权限，请联系管理员开通');return}$('fileMtScore').click()};
 $('fileMtScore').onchange=e=>{if(e.target.files[0]&&!uploading){uploading=true;uploadMtScore(e.target.files[0]).finally(()=>uploading=false)}e.target.value=''};
 document.querySelectorAll('.ptab').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.ptab').forEach(x=>x.classList.remove('on'));
