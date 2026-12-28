@@ -8,7 +8,7 @@
 /* 首屏提速：两个组件改为按需加载，静态资源走 GitHub Pages 自带的 ETag 缓存。
    版本自检在 head 最早期并行发起，与页面解析同时进行（线上主页面才启用）。 */
 (function(){
-  window.__WY_VER='v1.33';
+  window.__WY_VER='v1.34';
   var online=/^https?:$/.test(location.protocol),
       demo=/(^|\/)demo\.html$/i.test(location.pathname);
   window.__WY_VER_CHECK=Promise.resolve(null);
@@ -346,7 +346,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.33</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.34</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -1827,6 +1827,28 @@ function selectedDates(){
   const lo=s||all[all.length-1], hi=e||all[0];
   return all.filter(d=>d>=lo&&d<=hi).sort();
 }
+// ===== 月环比统一口径（v1.34 A 方案）：整月对整月 + 日均归一 =====
+// 只有累加型指标（sum/combo）按天数归一；率型 / 单均 / 评分 / 存量型不做天数折算，避免把比值当天数累加量
+function isAccumDef(def){return !!def&&(def.k==='sum'||def.k==='combo')}
+const SM_ACCUM_KEYS=['rev','order','expo','enter','buy','mtRev','sgRev'];
+function adjPoint(o,scale){if(!o||!scale||scale===1)return o;const r={...o};for(const k of SM_ACCUM_KEYS)if(typeof r[k]==='number')r[k]*=scale;return r}
+function adjPrev(def,pv,rng){return (rng&&rng.scale!==1&&isAccumDef(def)&&pv!=null)?pv*rng.scale:pv}
+// 判断本期是否为「日历上的完整自然月」（1号~月末、同一年月）。数据中间缺天不影响判定，calcV 会自然跳过无数据日
+function monthFullRange(dates){
+  if(!dates||!dates.length)return null;
+  const first=parseD(dates[0]),last=parseD(dates[dates.length-1]);
+  if(first.getFullYear()!==last.getFullYear()||first.getMonth()!==last.getMonth())return null;
+  if(first.getDate()!==1)return null;
+  const lastDay=new Date(first.getFullYear(),first.getMonth()+1,0).getDate();
+  if(last.getDate()!==lastDay)return null;                 // 部分区间（如周一~周五）走逐日同日平移
+  const pFirst=new Date(first.getFullYear(),first.getMonth()-1,1);
+  const pDays=new Date(first.getFullYear(),first.getMonth(),0).getDate();  // 上月末日
+  const prev=[];for(let i=1;i<=pDays;i++)prev.push(dstr(new Date(pFirst.getFullYear(),pFirst.getMonth(),i)));
+  return {prev,scale:lastDay/pDays,prevDays:pDays,curDays:lastDay};
+}
+// 整段月对比：整月 → 上一自然月完整区间（不会重复月末、不会溢出、不会跨到上上个月）；部分区间 → 逐日自然月同日平移
+function monthPrevDates(dates){const f=monthFullRange(dates);return f?f.prev:dates.map(d=>shiftDate(d,'月'))}
+function monthScale(dates,period){if(period!=='月')return 1;const f=monthFullRange(dates);return f?f.scale:1}
 // 单个日期往前平移一个周期
 function shiftDate(ds,period){
   const d=parseD(ds);
@@ -1840,11 +1862,16 @@ function shiftDate(ds,period){
   }
   return dstr(d);
 }
-// 本期/上期：上期 = 本期每个日期平移一个周期，天数天然对齐（周:周一~周四 对 上周一~周四，月同理）
+// 本期/上期：周=逐日 -7 天（周一~周五 对 上周一~周五）；月=整月对整月（带日均归一）或逐日上月同日平移
 function periodRange(period,date){
   const cur=selectedDates();
   if(!cur.length)return{cur:[],prev:[]};
-  return{cur,prev:cur.map(d=>shiftDate(d,period))};
+  if(period==='月'){
+    const f=monthFullRange(cur);
+    if(f)return{cur,prev:f.prev,scale:f.scale,mode:'整月',curDays:f.curDays,prevDays:f.prevDays};
+    return{cur,prev:cur.map(d=>shiftDate(d,'月')),scale:1,mode:'同日平移'};
+  }
+  return{cur,prev:cur.map(d=>shiftDate(d,period)),scale:1};
 }
 function onRangeChange(){
   const s=$('fBoardStart').value, e=$('fBoardEnd').value;
@@ -2087,7 +2114,7 @@ function worstStores(def,rows,dates,n){
 }
 function attribution(def,rows,period,date){
   const rng=periodRange(period,date);
-  const cur=calcV(rows,def,rng.cur),prev=calcV(rows,def,rng.prev);
+  const cur=calcV(rows,def,rng.cur),prev=adjPrev(def,calcV(rows,def,rng.prev),rng);
   if(cur==null||prev==null)return '';
   const mom=(def.abs||isRateDef(def))?cur-prev:(prev?cur/prev-1:null);
   if(mom==null)return '';
@@ -2926,8 +2953,9 @@ function smRows(plat){const ids=multiStoreCfg.summary.sel,allow=allowIdSetOf(cur
 function smVal(plat,dates,metric){const rows=smRows(plat).filter(r=>dates.includes(r.data_date));
   return rows.reduce((a,r)=>{const f=rowFields(r);return a+(metric==='order'?Number(f['有效订单']||0):Number(f[smField(plat)]||0))},0);
 }
-function smShift(dates,period){ // 本期日期按周期前移，返回对比日期数组
-  return dates.map(ds=>{const d=parseD(ds);if(period==='日')d.setDate(d.getDate()-1);else if(period==='周')d.setDate(d.getDate()-7);else d.setMonth(d.getMonth()-1);return dstr(d)});
+function smShift(dates,period){ // 本期日期按周期前移，返回对比日期数组；月统一走 monthPrevDates（整月对整月 / 上月同日），不再裸 setMonth
+  if(period==='月')return monthPrevDates(dates);
+  return dates.map(ds=>shiftDate(ds,period));
 }
 function smPct(cur,prev){if(prev==null||prev===0)return null;return cur/prev-1}
 function smFmt(v,isMoney){if(v==null)return '-';return isMoney?'¥'+v.toLocaleString('zh-CN',{maximumFractionDigits:0}):Math.round(v).toLocaleString('zh-CN')}
@@ -2987,8 +3015,8 @@ function smPoint(plats,dates,st){
     subTot:den?nTot/den:null,subMer:den?nMer/den:null,subPlat:den?nPlat/den:null};
 }
 function smAggMetrics(plats,dates){return smPoint(plats,dates,null)}
-// 按天做周/月前移（周=7天，月=30天），返回单日字符串
-function smShiftDay(ds,period){const d=parseD(ds);if(period==='周')d.setDate(d.getDate()-7);else if(period==='月')d.setDate(d.getDate()-30);return dstr(d)}
+// 逐日对齐用（周=7天前同星期，月=上月同日，上月无该日取月末）；不再固定 -30 天
+function smShiftDay(ds,period){return shiftDate(ds,period)}
 // 上月日均：取本期首日往前一个自然月，日均 = 该月合计/有数据的天数
 function smPrevMonthAvg(plats,key){
   const all=[...new Set(rawData.map(r=>r.data_date))].sort();
@@ -3012,7 +3040,7 @@ function onSummaryChange(){renderSummary()}
 function renderSummary(){
   const box=$('summaryContent');if(!box)return;
   const _smScroll={};['smDailyWrap','smStoreWrap'].forEach(id=>{const e=document.getElementById(id);if(e)_smScroll[id]=[e.scrollLeft,e.scrollTop]});
-  const dates=smDates(),period=$('smPeriod').value,prevDates=smShift(dates,period);
+  const dates=smDates(),period=$('smPeriod').value,prevDates=smShift(dates,period),smScale=monthScale(dates,period);
   if(!dates.length){box.innerHTML='<div class="empty" style="padding:30px">该范围没有数据</div>';return}
   // 平台对比：三张卡片（美团/淘宝闪购/合计），数字+环比+绝对值变化
   let html=smGroupBar();
@@ -3025,7 +3053,7 @@ function renderSummary(){
     html+=`<div style="display:flex;align-items:center;gap:7px;margin-bottom:14px"><span style="width:8px;height:8px;border-radius:50%;background:${card.color};display:inline-block"></span><span style="font-size:13px;font-weight:600">${card.label}</span>${card.tag?`<span style="font-size:11px;color:#6366f1;background:#eef2ff;padding:1px 6px;border-radius:4px">${card.tag}</span>`:''}</div>`;
     [['有效订单','order',false,'单'],['收入（实收）','money',true,'']].forEach(([label,metric,isMoney,unit],idx)=>{
       const c=card.keys.reduce((a,k)=>a+smVal(k,dates,metric),0);
-      const pv=card.keys.reduce((a,k)=>a+smVal(k,prevDates,metric),0);
+      const pv=card.keys.reduce((a,k)=>a+smVal(k,prevDates,metric),0)*smScale;  // 整月对整月且两月天数不等时，累加量按日均归一
       html+=`<div style="${idx?'margin-top:14px':''}">`;
       html+=`<div style="font-size:12px;color:var(--muted);margin-bottom:2px">${label}</div>`;
       html+=`<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:22px;font-weight:600;font-variant-numeric:tabular-nums">${smFmt(c,isMoney)}</span>${smMomHtml(smPct(c,pv),isMoney)}</div>`;
@@ -3069,7 +3097,7 @@ function renderSummary(){
   // 合计行：本期整段 vs 前移9天整段（周/月各前移同长度区间）
   const cTot=smAggMetrics(plats,dates);
   const wTot=smAggMetrics(plats,dates.map(d=>smShiftDay(d,'周')));
-  const mTot=smAggMetrics(plats,dates.map(d=>smShiftDay(d,'月')));
+  const mTot=adjPoint(smAggMetrics(plats,monthPrevDates(dates)),monthScale(dates,'月'));
   const prevAvg={rev:smPrevMonthAvg(plats,'rev'),order:smPrevMonthAvg(plats,'order')};
   // 表头（两行）—— 指标列用 smTh 支持点击排序 + 下拉筛选/环比排序
   let thead='<tr><th rowspan="2" style="min-width:80px">日期</th>';
@@ -3082,7 +3110,7 @@ function renderSummary(){
   const dailyShown=smTblApply('daily',daily,MG,(r,g)=>{
     const v=r.c[g.k];return {v,mom:mcmp(g,v,r[momKey][g.k])};
   });
-  html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">每日明细 + 趋势</span><span style="font-size:11px;color:var(--muted);font-weight:400">周环比=对比7天前同一天，月环比=对比30天前同一天；上月日均=本期日均对比上月日均；补贴率沿用主看板口径；单均实付=顾客实付÷有效订单(客户实掏)、单均收入=商家实收÷有效订单(到手)、单均实收差=两者之差(环比用金额差)。列头点击排序、下拉筛选/环比排序可叠加，点数值看折线趋势</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
+  html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">每日明细 + 趋势</span><span style="font-size:11px;color:var(--muted);font-weight:400">周环比=对比7天前同一天（周一~周五 对 上周一~周五），月环比=对比上月同日；整月对整月取上一自然月完整区间、两月天数不等时累加型指标按日均归一；上月日均=本期日均对比上月日均；补贴率沿用主看板口径；单均实付=顾客实付÷有效订单(客户实掏)、单均收入=商家实收÷有效订单(到手)、单均实收差=两者之差(环比用金额差)。列头点击排序、下拉筛选/环比排序可叠加，点数值看折线趋势</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
   html+=`<div id="smDailyWrap" style="overflow:auto;max-height:360px"><table class="mod-table" style="width:100%;white-space:nowrap"><thead>${thead}</thead><tbody>`;
   // 合计行（置顶）
   html+='<tr style="background:#eef2ff;font-weight:600">';
@@ -3113,10 +3141,11 @@ function renderSummary(){
     const storeNames=[...new Set(plats.flatMap(p=>smRows(p).filter(r=>dates.includes(r.data_date)).map(smStoreKey)))].sort();
     // 合并聚合：与每日明细共用 smPoint（合计时同一归一店名把两平台原始量相加，再重算率型指标；复购率为存量型）
     const aggStore=(st,ds)=>smPoint(plats,ds,st);
-    const prevD={周:dates.map(d=>smShiftDay(d,'周')),月:dates.map(d=>smShiftDay(d,'月'))};
+    const prevD={周:dates.map(d=>smShiftDay(d,'周')),月:monthPrevDates(dates)};
+    const mScale=monthScale(dates,'月');
     const rowsStore=storeNames.map(st=>{
       const c=aggStore(st,dates);
-      return{st,c,w:aggStore(st,prevD.周),m:aggStore(st,prevD.月)};
+      return{st,c,w:aggStore(st,prevD.周),m:adjPoint(aggStore(st,prevD.月),mScale)};
     }).sort((a,b)=>b.c.rev-a.c.rev);   // 名单内门店全部保留（含当期零营收店），与负责门店数一致
     // 合计行复购率：各店最后一天值跨店平均（存量型口径，与看板 totalDispVal 一致）
     const storeRepAvg=key=>{const vs=rowsStore.map(r=>r[key].rep).filter(v=>v!=null);return vs.length?vs.reduce((a,b)=>a+b,0)/vs.length:null};
@@ -3209,7 +3238,7 @@ function renderSummary(){
     if(!smOrderStoreList.includes(smOrderTrendStore))smOrderTrendStore='__ALL__';
     const curLabel=smOrderTrendStore==='__ALL__'?'全部门店合计':smOrderTrendStore;
     const isRevNow=smOrderTrendMetric==='rev';
-    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">门店增长趋势（逐日）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 可搜索门店 · 橙=本期、蓝虚线=上期（${period==='月'?'30':'7'}天前）</span><span style="margin-left:auto;display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden"><button onclick="setSmOrderTrendMetric('orders')" style="padding:5px 12px;font-size:12px;border:0;cursor:pointer;background:${isRevNow?'transparent':'#7c3aed'};color:${isRevNow?'var(--muted)':'#fff'}">订单</button><button onclick="setSmOrderTrendMetric('rev')" style="padding:5px 12px;font-size:12px;border:0;cursor:pointer;background:${isRevNow?'#7c3aed':'transparent'};color:${isRevNow?'#fff':'var(--muted)'}">营收</button></span><span style="position:relative;display:inline-block"><input id="smOrderSearch" value="${curLabel.replace(/"/g,'&quot;')}" oninput="filterSmOrderStores()" onfocus="openSmOrderDropdown()" onblur="smOrderBlur()" placeholder="搜索门店…" style="padding:5px 10px;width:190px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--card);color:inherit"><div id="smOrderDropdown" style="display:none;position:absolute;right:0;top:100%;z-index:20;margin-top:4px;max-height:300px;overflow:auto;min-width:220px;background:var(--card);border:1px solid var(--border);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.15)"></div></span></div><div id="smOrderTrend" style="height:300px"></div></div>`;
+    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">门店增长趋势（逐日）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · 可搜索门店 · 橙=本期、蓝虚线=上期（${period==='月'?'上月同日':'7天前'}）</span><span style="margin-left:auto;display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden"><button onclick="setSmOrderTrendMetric('orders')" style="padding:5px 12px;font-size:12px;border:0;cursor:pointer;background:${isRevNow?'transparent':'#7c3aed'};color:${isRevNow?'var(--muted)':'#fff'}">订单</button><button onclick="setSmOrderTrendMetric('rev')" style="padding:5px 12px;font-size:12px;border:0;cursor:pointer;background:${isRevNow?'#7c3aed':'transparent'};color:${isRevNow?'#fff':'var(--muted)'}">营收</button></span><span style="position:relative;display:inline-block"><input id="smOrderSearch" value="${curLabel.replace(/"/g,'&quot;')}" oninput="filterSmOrderStores()" onfocus="openSmOrderDropdown()" onblur="smOrderBlur()" placeholder="搜索门店…" style="padding:5px 10px;width:190px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--card);color:inherit"><div id="smOrderDropdown" style="display:none;position:absolute;right:0;top:100%;z-index:20;margin-top:4px;max-height:300px;overflow:auto;min-width:220px;background:var(--card);border:1px solid var(--border);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.15)"></div></span></div><div id="smOrderTrend" style="height:300px"></div></div>`;
   }
   box.innerHTML=html;fixStickyHeads(box);
   Object.entries(_smScroll).forEach(([id,pos])=>{const e=document.getElementById(id);if(e){e.scrollLeft=pos[0];e.scrollTop=pos[1]}});
@@ -3261,7 +3290,7 @@ function renderSmTrendModal(){
   const btns=dayOpts.map(([v,lb])=>`<button onclick="setSmTrendDays('${v}')" style="padding:4px 11px;font-size:12px;border:1px solid var(--border);border-radius:6px;cursor:pointer;background:${days===v?'#7c3aed':'transparent'};color:${days===v?'#fff':'var(--muted)'}">${lb}</button>`).join('');
   const cmpOpts=[['周','周环比'],['月','月环比'],['等长','等长前移']];
   const cmpBtns=cmpOpts.map(([v,lb])=>`<button onclick="setSmTrendCmp('${v}')" style="padding:3px 9px;font-size:11px;border:1px solid var(--border);border-radius:6px;cursor:pointer;background:${cmp===v?'#7c3aed':'transparent'};color:${cmp===v?'#fff':'var(--muted)'}">${lb}</button>`).join('');
-  const cmpDesc=cmp==='周'?'周环比(7天前)':(cmp==='月'?'月环比(30天前)':'等长前移');
+  const cmpDesc=cmp==='周'?'周环比(7天前)':(cmp==='月'?'月环比(上月同日)':'等长前移');
   openModal(`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
       <h2 style="margin:0;font-size:16px">${esc(k==='pAov'?smPayName():m[0])} · 折线趋势</h2>
       <span style="font-size:12px;color:var(--muted)">${esc(title)} · ${esc(tabName)}</span>
@@ -3283,7 +3312,7 @@ function drawSmMetricTrend(){
   const win=pool.slice(-Math.min(N,pool.length)),n=win.length;
   if(!n){el.innerHTML='<div class="empty" style="padding:24px">该区间无数据</div>';return}
   const prevWin=cmp==='周'?win.map(d=>smShiftDay(d,'周'))
-              :(cmp==='月'?win.map(d=>smShiftDay(d,'月'))
+              :(cmp==='月'?win.map(d=>shiftDate(d,'月'))
               :win.map(d=>{const t=parseD(d);t.setDate(t.getDate()-n);return dstr(t)}));
   const at=d=>smPoint(plats,[d],st==='__ALL__'?null:st)[k];
   const rows=win.map((d,i)=>({ds:d,cur:at(d),prev:at(prevWin[i])}));
@@ -3634,7 +3663,8 @@ function totalDispVal(def,visibleStores,byStore,dates){
   return totalVal(def,visibleStores,byStore,dates);
 }
 function momVal(rowsByStore,st,def,p,mds){
-  const c=cellVal(rowsByStore,st,def,mds[p].cur),pv=cellVal(rowsByStore,st,def,mds[p].prev);
+  const rng=mds[p];
+  const c=cellVal(rowsByStore,st,def,rng.cur),pv=adjPrev(def,cellVal(rowsByStore,st,def,rng.prev),rng);
   if(c==null||pv==null)return null;
   // abs 标记（体验板块评分）：环比用绝对差 c-pv，不除基期；其余数值型仍用相对变化
   if(def.abs||isRateDef(def))return c-pv;
@@ -3763,8 +3793,8 @@ function totalVal(def,visibleStores,byStore,dates){
   return calcV(flatRows(visibleStores,byStore),def,dates);
 }
 function totalMom(def,visibleStores,byStore,p,mds){
-  const all=flatRows(visibleStores,byStore);
-  const c=calcV(all,def,mds[p].cur),pv=calcV(all,def,mds[p].prev);
+  const all=flatRows(visibleStores,byStore),rng=mds[p];
+  const c=calcV(all,def,rng.cur),pv=adjPrev(def,calcV(all,def,rng.prev),rng);
   if(c==null||pv==null||pv===0)return null;
   return isRateDef(def)?(c-pv):(c/pv-1);
 }
