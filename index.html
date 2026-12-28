@@ -8,7 +8,7 @@
 /* 首屏提速：两个组件改为按需加载，静态资源走 GitHub Pages 自带的 ETag 缓存。
    版本自检在 head 最早期并行发起，与页面解析同时进行（线上主页面才启用）。 */
 (function(){
-  window.__WY_VER='v1.35';
+  window.__WY_VER='v1.36';
   var online=/^https?:$/.test(location.protocol),
       demo=/(^|\/)demo\.html$/i.test(location.pathname);
   window.__WY_VER_CHECK=Promise.resolve(null);
@@ -346,7 +346,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.35</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.36</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -1141,9 +1141,39 @@ async function fetchGroupSnap(){
     rawData:g==='二组'?allRows.filter(inAllowList):allRows,
     scoreRows:scoreRowsAll,mtScoreRows:mtScoreRowsAll,diagRows:dg};
 }
+// 全品牌倒闭店动态剔除：按「数据内最大日期往前 30 天，双平台有效订单合计 > 0」保留实体店，
+// 其余（近 30 天 0 单/无数据）的行在加载时整店剔除，不进看板、汇总、诊断水位、地域下拉与店均分母。
+// 云端不删历史行：每次 loadAll 按更新后数据重算，补传有单日期后倒闭店自动回归（坑 86，文卿 12/28 口径）。
+let allAliveStat={cut:'',maxd:'',kept:0,dropped:0};
+function filterAliveAll(rows){
+  allAliveStat={cut:'',maxd:'',kept:0,dropped:0};
+  if(!rows||!rows.length)return rows||[];
+  let maxd='';for(const r of rows)if(r.data_date>maxd)maxd=r.data_date;
+  if(!maxd)return rows;
+  const t=new Date(maxd+'T00:00:00');t.setDate(t.getDate()-29);
+  const cut=dstr(t);
+  const ekOf=r=>r.entity_key||rowFields(r)['_entity']||'';
+  const alive=new Set();
+  for(const r of rows){
+    if(r.data_date<cut)continue;
+    const ek=ekOf(r);if(!ek||alive.has(ek))continue;
+    const f=rowFields(r),o=parseFloat(String(f['有效订单']||0).replace(/,/g,''))||0;
+    if(o>0)alive.add(ek);
+  }
+  const out=rows.filter(r=>alive.has(ekOf(r)));
+  const allEk=new Set(rows.map(ekOf));
+  allAliveStat={cut,maxd,kept:alive.size,dropped:Math.max(0,allEk.size-alive.size)};
+  return out;
+}
 // 把快照落到全局并渲染（首次加载与切组命中缓存共用）
 function hydrateSnap(s){
   acts=s.acts;todos=s.todos;stores=s.stores;members=s.members;rawData=s.rawData;
+  if(s.grp==='全品牌'){
+    rawData=filterAliveAll(rawData);
+    // 档案同步只留存活实体店，避免门店档案/动作待办下拉又冒出倒闭店（与看板口径一致）
+    const alive=new Set(rawData.map(r=>r.entity_key||rowFields(r)['_entity']).filter(Boolean));
+    stores=(stores||[]).filter(x=>alive.has(x.entity_key));
+  }
   rawData.forEach(rowFields);  // 预解析每行 fields 并缓存，筛选/渲染零重复 parse
   resetArchWhite();  // 原始数据/档案变了，重建门店档案白名单
   // 右上角显示当前数据源最新日期（board_data 已废弃，不再提示「需跑一次 SQL」）
@@ -2734,7 +2764,7 @@ function archivedNames(plat){
 }
 function resetArchWhite(){_archWhiteCache=null;_hiddenNames=null}
 function inArchive(plat,storeName){
-  if(curGrp==='全品牌')return true;  // 全品牌数据已按近30天双平台有单口径筛净，无需档案白名单再过滤
+  if(curGrp==='全品牌')return true;  // 倒闭店已在 hydrateSnap 按近30天双平台有效订单整店剔除（filterAliveAll），无需档案白名单再过滤
   if(!_hiddenNames)_hiddenNames=buildHiddenNames();
   if(_hiddenNames.has(normStore(storeName)))return false;  // 非负责店：全域剔除
   const white=archivedNames(plat);
@@ -3893,6 +3923,10 @@ function renderBoard(){
   const sb=$('clearSortBtn');if(sb)sb.classList.toggle('hidden',!sortState.metric);
   const rows=rawData.filter(r=>r.platform===curPlat);
   if(!rows.length){el.className='empty';el.innerHTML='<div style="padding:30px">还没有'+curPlat+'数据源<br><br>点上方「上传'+curPlat+'原始数据」，选平台后台导出的 Excel/CSV</div>';return}
+  const bm=$('boardMeta');
+  if(bm)bm.textContent=(curGrp==='全品牌'&&allAliveStat.dropped)
+    ?`全品牌口径：已剔除近 30 天（${allAliveStat.cut} ~ ${allAliveStat.maxd}）0 单倒闭店 ${allAliveStat.dropped} 家，仅统计 ${allAliveStat.kept} 家有单实体店；云端历史行保留，补传有单数据后自动回归。`
+    :'';
   const period=$('fPeriod')?$('fPeriod').value:'日';
   const cityF=($('fCityType')?$('fCityType').value:'');
   const defs=METRIC_DEFS[curPlat];
