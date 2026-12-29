@@ -8,7 +8,7 @@
 /* 首屏提速：两个组件改为按需加载，静态资源走 GitHub Pages 自带的 ETag 缓存。
    版本自检在 head 最早期并行发起，与页面解析同时进行（线上主页面才启用）。 */
 (function(){
-  window.__WY_VER='v1.37';
+  window.__WY_VER='v1.38';
   var online=/^https?:$/.test(location.protocol),
       demo=/(^|\/)demo\.html$/i.test(location.pathname);
   window.__WY_VER_CHECK=Promise.resolve(null);
@@ -346,7 +346,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.37</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.38</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -2089,6 +2089,11 @@ function isDecimalDef(def){
   const n=def.n||'';
   return SCORE_WORDS.some(w=>n.includes(w))||AVG_WORDS.some(w=>n.includes(w));
 }
+// 金额型指标：最多保留 2 位小数、整数不带 .00（坑 103：Math.round(0.5)=1 把 0.5 元显示成 1 元）。
+// 必须与 isRateDef 之后调用，避免「活动补贴率」等率型含「补贴」被误判为金额；订单/人数/次数等计数型不含下列词，仍取整。
+const MONEY_WORDS=['总额','收入','实付','补贴','支出','服务费','抽佣','营业额','捐款','费用','金额'];
+function isMoneyDef(def){return !isRateDef(def)&&MONEY_WORDS.some(w=>(def.n||'').includes(w))}
+function fmtAmt(v){return Number(v).toLocaleString('zh-CN',{maximumFractionDigits:2})}
 // 率型原始值可能是 0-1 小数(如0.17)或已是百分数(如90)，统一成小数
 function normRate(v){
   if(v==null)return null;
@@ -2152,7 +2157,8 @@ function fmtMetric(def,v){
   if(isRateDef(def)){const r=normRate(v);return r==null?'-':(r*100).toFixed(1)+'%'}
   if(AVG_WORDS.some(w=>def.n.includes(w)))return Number(v).toFixed(2);  // 单均金额：保留2位小数，不加货币符号
   if(isDecimalDef(def))return Number(v).toFixed(1);
-  return Math.round(v).toLocaleString('zh-CN');
+  if(isMoneyDef(def))return fmtAmt(v);  // 金额：最多2位小数、整数不带.00，避免 0.5 被取整成 1
+  return Math.round(v).toLocaleString('zh-CN');  // 订单/人数/次数等计数型：整数
 }
 // 环比数值文本：abs 指标=绝对分差(+0.1分)，率型=pp，其余=百分比
 function momText(def,v){
@@ -3046,13 +3052,13 @@ function smShift(dates,period){ // 本期日期按周期前移，返回对比日
   return dates.map(ds=>shiftDate(ds,period));
 }
 function smPct(cur,prev){if(prev==null||prev===0)return null;return cur/prev-1}
-function smFmt(v,isMoney){if(v==null)return '-';return isMoney?'¥'+v.toLocaleString('zh-CN',{maximumFractionDigits:0}):Math.round(v).toLocaleString('zh-CN')}
+function smFmt(v,isMoney){if(v==null)return '-';return isMoney?'¥'+fmtAmt(v):Math.round(v).toLocaleString('zh-CN')}
 function smMomHtml(p,isMoney){if(p==null)return '<span class="muted">-</span>';const cls=p>0?'up':(p<0?'down':'');return `<span class="${cls}" style="color:${p>0?'#dc2626':(p<0?'#16a34a':'#6b7280')};font-size:11px">${p>0?'+':''}${(p*100).toFixed(1)}%</span>`}
 function smDeltaHtml(c,pv,isMoney){ // 绝对值变化 = 本期 - 上期，与环比同源
   if(!pv)return '<span class="muted">持平</span>';
   const d=c-pv;const col=d>0?'#dc2626':(d<0?'#16a34a':'#6b7280');
   const sign=d>0?'+':(d<0?'-':'');
-  const v=isMoney?('¥'+Math.round(Math.abs(d)).toLocaleString('zh-CN')):Math.round(Math.abs(d)).toLocaleString('zh-CN');
+  const v=isMoney?('¥'+fmtAmt(Math.abs(d))):Math.round(Math.abs(d)).toLocaleString('zh-CN');
   return `<span style="color:${col}">${sign}${v}</span>`;
 }
 // 多指标聚合（全店汇总趋势表用）：返回某组平台在给定日期集上的 营收/订单/曝光/进店/单均收入/单均实付/单均实收差/进店转化率
@@ -3171,7 +3177,7 @@ function renderSummary(){
     {k:'subMer', n:'商家活动补贴率', f:3, pp:true, prev:false},
     {k:'subPlat',n:'平台活动补贴率', f:3, pp:true, prev:false},
   ].filter(g=>smGroupShown(g.k));
-  const mf=(g,v)=>{if(v==null)return '-';if(g.f===1)return Math.round(v).toLocaleString('zh-CN');if(g.f===2)return Number(v).toFixed(2);if(g.f===3)return (v*100).toFixed(2)+'%';return Math.round(v).toLocaleString('zh-CN')};
+  const mf=(g,v)=>{if(v==null)return '-';if(g.f===1)return fmtAmt(v);if(g.f===2)return Number(v).toFixed(2);if(g.f===3)return (v*100).toFixed(2)+'%';return Math.round(v).toLocaleString('zh-CN')};
   // 率型用pp差、单均实收差用金额绝对差（该值可为负/接近0，百分比环比会失真）、其余用百分比
   const mcmp=(g,c,p)=>{if(c==null||p==null)return null;return (g.pp||g.abs)?(c-p):(p?c/p-1:null)};
   const mcell=(g,c,p)=>{const d=mcmp(g,c,p);if(d==null)return '<span class="muted">-</span>';const col=d>0?'#dc2626':(d<0?'#16a34a':'#6b7280');
@@ -3347,7 +3353,7 @@ let smTrendState={k:'',st:'__ALL__',days:'cur',cmp:'周'};
 function smTrendFmt(k,v){
   const m=SM_TREND_META[k]||['',0,false];
   if(v==null||!isFinite(v))return '-';
-  if(m[1]===1)return '¥'+Math.round(v).toLocaleString('zh-CN');
+  if(m[1]===1)return '¥'+fmtAmt(v);
   if(m[1]===2)return Number(v).toFixed(2);
   if(m[1]===3)return (v*100).toFixed(2)+'%';
   return Math.round(v).toLocaleString('zh-CN');
@@ -3831,7 +3837,7 @@ const SUPER_GROUPS={
 };
 let sortState={metric:'',dir:'desc'}, colFilter={};
 let boardExportCache=null;  // 渲染时只存口径上下文；点导出时按同一套 calcV 现算，确保导出=所见
-function expNum(d,v){if(v==null)return '';if(isRateDef(d))return Math.round(normRate(v)*10000)/100;if(isDecimalDef(d))return Math.round(v*100)/100;return Math.round(v)}
+function expNum(d,v){if(v==null)return '';if(isRateDef(d))return Math.round(normRate(v)*10000)/100;if(isDecimalDef(d)||isMoneyDef(d))return Math.round(v*100)/100;return Math.round(v)}
 function expMom(d,m){return m==null?'':(d.abs?Math.round(m*10)/10:Math.round(m*10000)/100)}  // abs=绝对分差(1位)；率型*100=pp；数值型*100=%
 function buildExportGroups(c){
   const {storeList,groupDefs,byStore,curDates,period,mds}=c;
@@ -4421,7 +4427,7 @@ function buildDeepDiagnosis(plat,store,curDates,period,defs){
       actions=['满减梯度整体上移一档（如满25减4→满30减5），减少低效补贴。','推套餐组合（招牌+小食+饮品）把客单拉回，目标客单 ≥ '+aov.v.toFixed(1)+' 元。','核算补贴后毛利：若补贴率>'+(subR.v!=null?(subR.v*100).toFixed(1):'15')+'%，优先砍掉全场满减改单品直降。'];}
     else{level='good';cause=`订单量 ${momFmt(q)}、客单价 ${momFmt(p)} 同步增长，营收健康。`;
       actions=['保持当前活动结构，重点转向复购和体验分，巩固排名。'];}
-    blocks.push({t:'营收量价拆解',level,evidence:`营收 ${rev.v.toFixed(0)}（${momFmt(rev.mom)}）＝ 订单 ${ord.v} 单（${momFmt(ord.mom)}）× 客单价 ${aov.v.toFixed(2)}（${momFmt(aov.mom)}）`,cause,actions});
+    blocks.push({t:'营收量价拆解',level,evidence:`营收 ${fmtAmt(rev.v)}（${momFmt(rev.mom)}）＝ 订单 ${ord.v} 单（${momFmt(ord.mom)}）× 客单价 ${aov.v.toFixed(2)}（${momFmt(aov.mom)}）`,cause,actions});
   }
   // ② 漏斗逐环归因：订单量下跌到底卡在哪一环
   if(exp.v!=null&&ent.v!=null&&ord.v!=null){
@@ -4537,7 +4543,7 @@ function buildDeepDiagnosis(plat,store,curDates,period,defs){
   const worstBlock=blocks.filter(b=>b.level==='bad')[0]||blocks.filter(b=>b.level==='warn')[0];
   let headline='';
   if(rev.mom!=null){
-    headline=`本期营收${rev.mom>=0?'增长':'下滑'} ${Math.abs(rev.mom*100).toFixed(1)}%（${rev.v.toFixed(0)}），订单 ${ord.v} 单、客单价 ${aov.v!=null?aov.v.toFixed(2):'-'}。`;
+    headline=`本期营收${rev.mom>=0?'增长':'下滑'} ${Math.abs(rev.mom*100).toFixed(1)}%（${fmtAmt(rev.v)}），订单 ${ord.v} 单、客单价 ${aov.v!=null?aov.v.toFixed(2):'-'}。`;
     if(worstBlock)headline+=`最需要优先处理：${worstBlock.t}——${worstBlock.cause}`;
   }else headline='该店本期数据已更新，详见下方逐环诊断。';
   return{headline,blocks};
@@ -5918,9 +5924,9 @@ function abRender(){
   const activeKeys=new Set(rows.filter(r=>platF==='all'||r.platform===platF).map(r=>r.entity_key));
   const ordered=activeKeys.size||st.length;
   const kpi=[
-    ['周期总营收','¥'+Math.round(cur.rev).toLocaleString('zh-CN'),abMoM(cur.rev,bef.rev)],
+    ['周期总营收','¥'+fmtAmt(cur.rev),abMoM(cur.rev,bef.rev)],
     ['有效订单',Math.round(cur.order).toLocaleString('zh-CN'),abMoM(cur.order,bef.order)],
-    ['店均日收入','¥'+Math.round(cur.rev/dates.length/ordered).toLocaleString('zh-CN'),abMoM(cur.rev/dates.length/ordered,bef.rev/dates.length/ordered)],
+    ['店均日收入','¥'+fmtAmt(cur.rev/dates.length/ordered),abMoM(cur.rev/dates.length/ordered,bef.rev/dates.length/ordered)],
     ['在营实体店',ordered+' 家','<span style="font-size:11px;color:var(--muted)">当期有数据</span>'],
     ['进店转化率',(cur.cvr*100).toFixed(1)+'%',abPp(cur.cvr,bef.cvr)],
     ['下单转化率',(cur.ocr*100).toFixed(1)+'%',abPp(cur.ocr,bef.ocr)],
