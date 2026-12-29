@@ -8,7 +8,7 @@
 /* 首屏提速：两个组件改为按需加载，静态资源走 GitHub Pages 自带的 ETag 缓存。
    版本自检在 head 最早期并行发起，与页面解析同时进行（线上主页面才启用）。 */
 (function(){
-  window.__WY_VER='v1.36';
+  window.__WY_VER='v1.37';
   var online=/^https?:$/.test(location.protocol),
       demo=/(^|\/)demo\.html$/i.test(location.pathname);
   window.__WY_VER_CHECK=Promise.resolve(null);
@@ -1131,9 +1131,16 @@ async function fetchGroupSnap(){
   if(isAll&&Array.isArray(st)){
     const arr=[];
     for(const x of st){
-      const base={city_type:x.city_type,province:x.prov,city:x.city,owner:x.bd,note:'',entity_key:x.entity_key,main_name:x.main_name};
-      if(x.mt_name)arr.push({...base,store_name:x.mt_name,platform:'美团'});
-      if(x.sg_name)arr.push({...base,store_name:x.sg_name,platform:'闪购'});
+      // 城市类型必须按平台各自判定：美团与闪购直营/代理口径不同，不能共用档案里单一的 city_type（坑 101）
+      const base={province:x.prov,city:x.city,owner:x.bd,note:'',entity_key:x.entity_key,main_name:x.main_name};
+      if(x.mt_name){
+        const d=cityDictInfo(x.mt_name,x.mt_id,'美团');
+        arr.push({...base,city_type:d?d.city_type:(x.city_type||''),store_name:x.mt_name,platform:'美团'});
+      }
+      if(x.sg_name){
+        const d=cityDictInfo(x.sg_name,x.sg_id,'闪购');
+        arr.push({...base,city_type:d?d.city_type:(x.city_type||''),store_name:x.sg_name,platform:'闪购'});
+      }
     }
     storesRaw=arr;
   }
@@ -4884,7 +4891,9 @@ function aStatRows(){
 // 按归一化店名查门店类型（跨平台，档案权威）；全平台统计时也能判出直营/代理
 function storeTypeAny(name,plat){
   const k=normStore(name);
-  const m=stores.find(x=>x.city_type&&normStore(x.store_name)===k);
+  // 有平台时优先该平台的档案（两平台城市类型不同），避免同店双平台取错；再跨平台兜底
+  let m=plat&&stores.find(x=>x.platform===plat&&x.city_type&&normStore(x.store_name)===k);
+  if(!m)m=stores.find(x=>x.city_type&&normStore(x.store_name)===k);
   if(m)return m.city_type;
   const d=cityDictInfo(name,plat?storeIdOf(plat,name):'',plat);
   return d?d.city_type:'';
@@ -4961,8 +4970,8 @@ const normStore=s=>String(s||'').replace(/（/g,'(').replace(/）/g,')').trim();
 // ===== 淘宝闪购城市信息字典（133家，来源：淘宝闪购城市信息.xlsx 2026-12-23）=====
 // 含省份/商户归属城市/区县/直营代理；仅用于省份·城市筛选与直营·代理标签兜底，
 // 不改变监控门店范围（监控数由原始数据与白名单决定），不写云端门店档案表。
-// ===== 美团城市信息字典（152家，来源：供给列表_商家列表 2026-12-22）=====
-// 美团表只有「外卖门店ID / 商家名称 / 二级物理城市 / 城市类型」，城市类型是门店级属性，与淘宝闪购不同，严格分平台使用
+// ===== 美团城市信息字典（150家，来源：美团商家信息.xlsx Sheet1 B/C/I/T 2026-12-22；后续在工作台门店档案页改）=====
+// 美团城市类型是门店级属性（Sheet1 I列），与淘宝闪购区县级口径不同，严格分平台使用
 const MT_CITY_ROWS=[];
 const SG_CITY_ROWS=[];
 const SG_CITY_BY_ID={}, SG_CITY_BY_NAME={}, MT_CITY_BY_ID={}, MT_CITY_BY_NAME={};
