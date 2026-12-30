@@ -8,7 +8,7 @@
 /* 首屏提速：两个组件改为按需加载，静态资源走 GitHub Pages 自带的 ETag 缓存。
    版本自检在 head 最早期并行发起，与页面解析同时进行（线上主页面才启用）。 */
 (function(){
-  window.__WY_VER='v1.39';
+  window.__WY_VER='v1.40';
   var online=/^https?:$/.test(location.protocol),
       demo=/(^|\/)demo\.html$/i.test(location.pathname);
   window.__WY_VER_CHECK=Promise.resolve(null);
@@ -995,8 +995,11 @@ function applyMeUI(){
   $('boardExport').style.display=meCan('can_export')?'':'none';
   $('batchImport').style.display=$('batchTodo').style.display=!isAll&&meCan('can_batch_import')?'':'none';
   // 统一池就绪时全品牌也可编辑档案（后端 RLS 按 can_manage_stores 控权）
-  $('addStore').style.display=$('importStores').style.display=meCan('can_manage_stores')&&(!isAll||storePoolReady())?'':'none';
+  $('addStore').style.display=$('importStores').style.display=canEditStoreArchive()?'':'none';
 }
+// 门店档案可编辑口径：有档案维护权限，且「非全品牌」或「统一池已就绪」。
+// 全品牌池未就绪时走降级 stores（展开生成、无 id 字段），必须只读，否则 editStore(undefined) 会命中首行。
+function canEditStoreArchive(){return meCan('can_manage_stores')&&(curGrp!=='全品牌'||storePoolReady())}
 let loadAllSeq=0;  // 并发锁：只认最后一次 loadAll 的结果，防止多次并发加载叠加导致数据翻倍
 // 拉取一组完整快照：第一波所有表并行(1个RTT) + raw_data 剩余页并发(1个RTT)，前缀锁定避免中途切组串数据
 // ===== 逐日原始数据本地缓存（IndexedDB）=====
@@ -1517,7 +1520,7 @@ const sel={action:new Set(),todo:new Set(),store:new Set()};
 function selectableIds(kind){
   if(kind==='action')return actionPageRows.filter(a=>meCan('can_manage_others')||a.actor===me.name).map(a=>a.id);
   if(kind==='todo')return todos.filter(x=>visible(x.store_name)&&(meCan('can_manage_others')||x.assignee===me.name)).map(x=>x.id);
-  return storeSrc().filter(s=>visible(s.store_name)&&meCan('can_manage_stores')).map(s=>s.id);
+  return storeSrc().filter(s=>visible(s.store_name)&&canEditStoreArchive()&&s.id!=null).map(s=>s.id);
 }
 function selectAllFiltered(kind){
   if(kind!=='action')return;
@@ -5233,9 +5236,11 @@ function filteredStoreRows(){
 function renderStores(){
   const rows=filteredStoreRows();
   $('storeCount').textContent=rows.length;
-  const canEdit=meCan('can_manage_stores');  // 统一池全品牌也可编辑；后端 RLS 控权
+  const canEdit=canEditStoreArchive();
+  if(!canEdit)sel.store.clear();  // 只读态清掉残留勾选，避免批量条误显
   const isAdmin=me.role==='admin';
-  const badge=$('storePoolBadge');if(badge)badge.textContent=storePoolReady()?`统一商户池 · 共 ${poolStores.length} 条（美团/闪购分平台）`:'旧档案表（未检测到统一商户池）';
+  const sb=$('storeBulk');if(sb)sb.classList.toggle('hidden',!canEdit);
+  const badge=$('storePoolBadge');if(badge)badge.textContent=storePoolReady()?`统一商户池 · 共 ${poolStores.length} 条（美团/闪购分平台）`:(isAdmin?'旧档案表（只读 · 需跑「统一门店池与分组隔离补丁.sql」+ 数据迁移后开放全品牌编辑）':'旧档案表（只读）');
   const logBtn=$('storeGrpLogBtn');if(logBtn)logBtn.style.display=isAdmin&&storePoolReady()?'':'none';
   const bgBtn=$('storeBatchGrp');if(bgBtn)bgBtn.style.display=isAdmin&&storePoolReady()?'':'none';
   $('storeBody').innerHTML=rows.length?rows.map(s=>`<tr>
@@ -5268,7 +5273,10 @@ function storeForm(s){
     ${grpBox}
     <div class="acts"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveStore(${s.id||0})">保存</button></div>`;
 }
-function editStore(id){const s=storeSrc().find(x=>x.id===id);if(s)openModal(storeForm(s))}
+function editStore(id){
+  if(id==null||!canEditStoreArchive())return;  // 降级档案无 id，禁止命中首行误编辑
+  const s=storeSrc().find(x=>x.id===id);if(s)openModal(storeForm(s));
+}
 async function saveStore(id){
   const d={store_name:$('sName').value.trim(),platform:$('sPlat').value,province:$('sProvince').value.trim(),city:$('sCity').value.trim(),county:$('sCounty').value.trim(),city_type:$('sType').value,owner:$('sOwner').value.trim(),note:$('sNote').value.trim(),updated_at:new Date().toISOString()};
   if(!d.store_name){toast('门店名必填');return}
@@ -5295,6 +5303,7 @@ async function saveStore(id){
   }catch(e){toast('保存失败：'+e.message.slice(0,120))}
 }
 async function delStore(id){
+  if(id==null||!canEditStoreArchive())return;
   const s=storeSrc().find(x=>x.id===id);
   if(!confirm(`确定删除这条门店档案？\n\n${s?(s.store_name+' · '+s.platform):''}\n\n删除后该门店的动作/待办仍保留，但档案需重新录入。此操作不可撤销。`))return;
   try{await storeApi(storeTbl()+'?id=eq.'+id,{method:'DELETE'});await loadAll();toast('已删除')}
