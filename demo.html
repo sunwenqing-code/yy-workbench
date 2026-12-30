@@ -8,7 +8,7 @@
 /* 首屏提速：两个组件改为按需加载，静态资源走 GitHub Pages 自带的 ETag 缓存。
    版本自检在 head 最早期并行发起，与页面解析同时进行（线上主页面才启用）。 */
 (function(){
-  window.__WY_VER='v1.40';
+  window.__WY_VER='v1.41';
   var online=/^https?:$/.test(location.protocol),
       demo=/(^|\/)demo\.html$/i.test(location.pathname);
   window.__WY_VER_CHECK=Promise.resolve(null);
@@ -897,7 +897,7 @@ async function resumeSession(){
 // ===== 一组 / 二组 切换 =====
 function syncGroupUI(){
   const isAll=curGrp==='全品牌', is2=curGrp==='二组';
-  document.querySelectorAll('.grp-tabs button').forEach(b=>b.classList.toggle('on',b.dataset.grp===curGrp));
+  document.querySelectorAll('#loginGrpTabs button, #hdrGrpTabs button').forEach(b=>b.classList.toggle('on',b.dataset.grp===curGrp));
   document.title=(isAll?'全品牌':is2?'二组':'芋圆壹号')+' · 外卖运营工作台';
   const gn=$('grpName');if(gn)gn.textContent=isAll?'全品牌':is2?'二组':'芋圆壹号';
   const lt=$('loginTitle');if(lt)lt.textContent=(isAll?'全品牌':is2?'二组':'芋圆壹号')+' · 运营工作台';
@@ -982,8 +982,8 @@ function applyMeUI(){
   const isAll=curGrp==='全品牌';
   $('whoami').textContent=me.name+(me.role==='admin'?' · 管理员':' · 成员')+' · '+curGrp;
   $('adminBtn').style.display=me.role==='admin'?'':'none';
-  // 组标签按账号可见组隐藏（成员绑定组后看不到别组/全品牌入口）
-  document.querySelectorAll('.grp-tabs button').forEach(b=>{b.style.display=canSeeGroup(b.dataset.grp)?'':'none'});
+  // 组标签按账号可见组隐藏（只作用于组别页签，别误伤门店档案页的「美团/闪购」平台页签）
+  document.querySelectorAll('#loginGrpTabs button, #hdrGrpTabs button').forEach(b=>{b.style.display=canSeeGroup(b.dataset.grp)?'':'none'});
   // 上传权限按数据范围隔离：全品牌页四个上传按钮统一用 can_upload_all（后端 RLS 同款判断）
   // 一组/二组页沿用 can_upload。一次上传按门店名单分流双写 + 全品牌全量规范化写入。
   const canUp=meCan(isAll?'can_upload_all':'can_upload');
@@ -6239,6 +6239,20 @@ $('abStart').addEventListener('change',abRender);
 $('abEnd').addEventListener('change',abRender);
 watchVersion();      // 后台检查我是否发布了新版
 resumeSession();     // 有有效会话则直接进场，刷新不用重新登录
+// 跨标签页兜底：窗口重新获得焦点时静默刷新统一门店池（防止 publication 未覆盖池表时看不到别人的档案改动）
+let _poolFocusTs=0;
+async function refreshPoolSilent(){
+  if(!me||!poolStores.length||Date.now()-_poolFocusTs<3000)return;
+  _poolFocusTs=Date.now();
+  try{
+    const p=await api('wy_stores_all?select=*&limit=1000',{},'wy_');
+    if(Array.isArray(p)&&p.length&&JSON.stringify(p)!==JSON.stringify(poolStores)){
+      poolStores=p;renderStores();
+    }
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPoolSilent()});
+window.addEventListener('focus',refreshPoolSilent);
 </script>
 <script>
 /* ============================================================
