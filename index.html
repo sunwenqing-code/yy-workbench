@@ -8,7 +8,7 @@
 /* 首屏提速：两个组件改为按需加载，静态资源走 GitHub Pages 自带的 ETag 缓存。
    版本自检在 head 最早期并行发起，与页面解析同时进行（线上主页面才启用）。 */
 (function(){
-  window.__WY_VER='v1.41';
+  window.__WY_VER='v1.42';
   var online=/^https?:$/.test(location.protocol),
       demo=/(^|\/)demo\.html$/i.test(location.pathname);
   window.__WY_VER_CHECK=Promise.resolve(null);
@@ -346,7 +346,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.41</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.42</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -3899,12 +3899,12 @@ function clearBoardFilters(){
 const SUPER_GROUPS={
   '美团':[
     {name:'营收 · 订单 · 客单价 · 抽佣', mods:['门店营收','营收评分','订单分析','客单价','补贴分析']},
-    {name:'流量漏斗 · 新老客', mods:['流量漏斗','新老客']},
+    {name:'流量漏斗 · 新老客', mods:['流量漏斗','新老客'], ins:{after:'下单转化率',names:['单均实收差']}},
     {name:'体验得分 · 评价 · 商品', mods:['体验分析']}
   ],
   '闪购':[
     {name:'营收 · 订单 · 客单价 · 抽佣', mods:['门店营收','营收评分','订单分析','客单价','补贴分析','平台抽佣']},
-    {name:'流量漏斗 · 新老客', mods:['流量漏斗','新老客']},
+    {name:'流量漏斗 · 新老客', mods:['流量漏斗','新老客'], ins:{after:'下单转化率',names:['单均实收差']}},
     {name:'店铺分 · 评价 · 商品', mods:['店铺得分','评价分析','商品监控','近60评价数','近60评价率']}
   ]
 };
@@ -4033,7 +4033,15 @@ function renderBoard(){
   const scoreNew=scoreOvrActive(curDates);
   let html=`<div style="font-size:12px;color:var(--muted);margin-bottom:8px">${curPlat} · 本期 <b style="color:var(--purple)">${dateLabel}</b>（${curDates.length}天） · ${groups.length} 板块 · ${stores.length} 店　环比：<b style="color:var(--purple)">${period}</b>（对比前移1${period==='日'?'天':period==='周'?'周':'月'}同天数）　环比数字 <span style="color:#dc2626">红=涨</span>/<span style="color:#16a34a">绿=跌</span>　<span style="color:#b91c1c">红底=需调优</span> <span style="color:#15803d">加粗绿=改善</span> <span style="color:#f59e0b">★=重点</span>${scoreNew?`<br><span style="color:#7c3aed">评分显示值=新评分体系表快照（后台一致口径）；环比仍按原始数据源计算。历史日期自动回退原始评分。</span>`:''}</div>`;
   for(const grp of groups){
-    const gdefs=defs.filter(d=>grp.mods.includes(d.m));
+    let gdefs=defs.filter(d=>grp.mods.includes(d.m));
+    // 板块内插入展示列（复用 METRIC_DEFS 既有定义，不改全局顺序）：如流量漏斗「下单转化率」后插「单均实收差」
+    if(grp.ins){
+      const idx=gdefs.findIndex(d=>d.n===grp.ins.after);
+      if(idx>=0){
+        const add=grp.ins.names.map(n=>defs.find(d=>d.n===n)).filter(d=>d&&!gdefs.includes(d));
+        gdefs.splice(idx+1,0,...add);
+      }
+    }
     if(!gdefs.length)continue;
     // 问题分
     const issue={};for(const st of stores){let n=0;for(const d of gdefs){const m=momVal(byStore,st,d,period,mds);const cl=momClass(d,m);if(cl==='bad2')n+=2;else if(cl==='bad1')n+=1}issue[st]=n}
