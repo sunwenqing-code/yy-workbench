@@ -8,7 +8,7 @@
 /* 首屏提速：两个组件改为按需加载，静态资源走 GitHub Pages 自带的 ETag 缓存。
    版本自检在 head 最早期并行发起，与页面解析同时进行（线上主页面才启用）。 */
 (function(){
-  window.__WY_VER='v1.42';
+  window.__WY_VER='v1.43';
   var online=/^https?:$/.test(location.protocol),
       demo=/(^|\/)demo\.html$/i.test(location.pathname);
   window.__WY_VER_CHECK=Promise.resolve(null);
@@ -346,7 +346,7 @@ th.ck,td.ck{width:32px;text-align:center;padding:8px 4px}
 
 <div id="app" class="hidden">
   <header>
-    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.42</span></div>
+    <div class="logo"><span id="grpName">芋圆壹号</span> <span style="font-size:11px;font-weight:400;color:#7c3aed;background:#f5f3ff;padding:2px 7px;border-radius:10px;margin-left:6px" id="appVer" title="页面版本 · 若别人那边版本更低，让其刷新页面">v1.43</span></div>
     <div class="grp-tabs" id="hdrGrpTabs"><button data-grp="一组" onclick="switchGroup('一组')">一组</button><button data-grp="二组" onclick="switchGroup('二组')">二组</button><button data-grp="全品牌" onclick="switchGroup('全品牌')">全品牌</button></div>
     <nav>
       <button data-view="board" class="on">数据看板</button>
@@ -2956,7 +2956,7 @@ function setSmDetailTab(t){smDetailTab=t;renderSummary()}
 function smPayName(){return smDetailTab==='美团'?'实付单均价(¥)':'单均实付(¥)'}
 // ===== 汇总页指标组显示开关：每日明细 + 商家明细共用一份勾选，存本地，默认全显示 =====
 const SM_GROUP_OPTS=[
-  ['rev','总营收(¥)'],['order','有效订单'],['diff','单均实收差(¥)'],['pAov','单均实付/实付单均价'],['aov','单均收入(¥)'],
+  ['rev','总营收(¥)'],['hand','到手率'],['order','有效订单'],['diff','单均实收差(¥)'],['pAov','单均实付/实付单均价'],['aov','单均收入(¥)'],
   ['expo','曝光人数'],['enter','进店人数'],['cvr','进店转化率'],['ocr','下单转化率'],
   ['dayrev','日均收入(¥)'],['rep','复购率'],['mtRev','美团营收(¥)'],['sgRev','闪购营收(¥)'],
   ['subTot','总计活动补贴率'],['subMer','商家活动补贴率'],['subPlat','平台活动补贴率']
@@ -3176,8 +3176,10 @@ function smPoint(plats,dates,st){
   const rep=repVals.length?repVals.reduce((a,b)=>a+b,0)/repVals.length:null;
   // cvr=进店转化率(进店/曝光)；ocr=下单转化率(下单/进店)，分母用进店人数，与主看板口径一致
   // aov=单均收入(商家到手：原价-商户补贴-配送服务费/技术服务费等)；pAov=单均实付(顾客实付)；diff=单均实收差=pAov-aov
+  // hand=到手率=商家收入÷优惠前总额(美团=订单收入/优惠前总额，闪购=收入/营业额)；合计视图分子分母跨平台各相加再相除，与补贴率同口径
   return {rev,order,expo,enter,buy,mtRev,sgRev,
     aov:order?rev/order:null,pAov:order?pay/order:null,diff:order?(pay-rev)/order:null,
+    hand:den?rev/den:null,
     cvr:expo?enter/expo:null,ocr:enter?buy/enter:null,rep,
     subTot:den?nTot/den:null,subMer:den?nMer/den:null,subPlat:den?nPlat/den:null};
 }
@@ -3236,6 +3238,7 @@ function renderSummary(){
   // 指标组定义：key / 表头名 / 格式(0整数 1金额 2两位小数 3百分比率) / 环比类型(pct或pp) / 是否加上月日均
   const MG=[
     {k:'rev', n:'总营收(¥)', f:1, pp:false, prev:true},
+    {k:'hand',n:'到手率', f:3, pp:true, prev:false},
     {k:'order',n:'有效订单', f:0, pp:false, prev:true},
     {k:'diff', n:'单均实收差(¥)', f:2, pp:false, prev:false, abs:true},
     {k:'pAov', n:smPayName(), sk:'pAov', f:2, pp:false, prev:false},
@@ -3277,7 +3280,7 @@ function renderSummary(){
   const dailyShown=smTblApply('daily',daily,MG,(r,g)=>{
     const v=r.c[g.k];return {v,mom:mcmp(g,v,r[momKey][g.k])};
   });
-  html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">每日明细 + 趋势</span><span style="font-size:11px;color:var(--muted);font-weight:400">周环比=对比7天前同一天（周一~周五 对 上周一~周五），月环比=对比上月同日；整月对整月取上一自然月完整区间、两月天数不等时累加型指标按日均归一；上月日均=本期日均对比上月日均；补贴率沿用主看板口径；单均实付=顾客实付÷有效订单(客户实掏)、单均收入=商家实收÷有效订单(到手)、单均实收差=两者之差(环比用金额差)。列头点击排序、下拉筛选/环比排序可叠加，点数值看折线趋势</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
+  html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">每日明细 + 趋势</span><span style="font-size:11px;color:var(--muted);font-weight:400">周环比=对比7天前同一天（周一~周五 对 上周一~周五），月环比=对比上月同日；整月对整月取上一自然月完整区间、两月天数不等时累加型指标按日均归一；上月日均=本期日均对比上月日均；补贴率沿用主看板口径；单均实付=顾客实付÷有效订单(客户实掏)、单均收入=商家实收÷有效订单(到手)、单均实收差=两者之差(环比用金额差)；到手率=收入÷优惠前总额(美团=订单收入/优惠前总额，闪购=收入/营业额，合计跨平台分子分母各相加再相除，环比用pp)。列头点击排序、下拉筛选/环比排序可叠加，点数值看折线趋势</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
   html+=`<div id="smDailyWrap" style="overflow:auto;max-height:360px"><table class="mod-table" style="width:100%;white-space:nowrap"><thead>${thead}</thead><tbody>`;
   // 合计行（置顶）
   html+='<tr style="background:#eef2ff;font-weight:600">';
@@ -3320,6 +3323,7 @@ function renderSummary(){
     // 指标组：与每日明细一致，去掉分平台营收两列（商家明细是单店维度，平台由上方tab决定）
     const SG=[
       {k:'rev', n:'总营收(¥)', f:1, pp:false},
+      {k:'hand',n:'到手率', f:3, pp:true},
       {k:'dayrev',n:'日均收入(¥)', f:1, pp:false},
       {k:'order',n:'有效订单', f:0, pp:false},
       {k:'diff', n:'单均实收差(¥)', f:2, pp:false, abs:true},
@@ -3348,7 +3352,7 @@ function renderSummary(){
       const v=pick(g,r.c,r.c.rep),pv=pick(g,r[storeMomKey],r[storeMomKey].rep);
       return {v,mom:mcmp(g,v,pv)};
     });
-    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">商家明细（按门店）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · ${curGrp==='全品牌'?'全品牌实体店口径（同一实体店两平台合并为一行）':'按'+curGrp+'负责门店名单（'+allowIdSetOf(curGrp,'美团').size+'家）'}${smCityTypeF()?' · 城市类型：'+smCityTypeF():''} · 同一家店两平台店名已合并 · 率型环比用pp · 复购率取区间最后一天值（存量型）· 补贴率沿用主看板口径 · 三个单均指标与每日明细同源，单均实收差环比用金额差。列头点击排序、下拉筛选/环比排序可叠加，点数值看该店折线趋势</span><span style="font-size:11px;color:var(--muted)">共 ${rowsStoreShown.length} 家</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
+    html+=`<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14px">商家明细（按门店）</span><span style="font-size:11px;color:var(--muted);font-weight:400">${tabLabel} · ${curGrp==='全品牌'?'全品牌实体店口径（同一实体店两平台合并为一行）':'按'+curGrp+'负责门店名单（'+allowIdSetOf(curGrp,'美团').size+'家）'}${smCityTypeF()?' · 城市类型：'+smCityTypeF():''} · 同一家店两平台店名已合并 · 率型环比用pp · 复购率取区间最后一天值（存量型）· 补贴率沿用主看板口径 · 三个单均指标与每日明细同源，单均实收差环比用金额差；到手率=收入÷优惠前总额(美团=订单收入/优惠前总额，闪购=收入/营业额，环比用pp)。列头点击排序、下拉筛选/环比排序可叠加，点数值看该店折线趋势</span><span style="font-size:11px;color:var(--muted)">共 ${rowsStoreShown.length} 家</span><span style="display:flex;gap:4px;margin-left:auto">${[['all','合计'],['美团','美团'],['闪购','淘宝闪购']].map(([k,l])=>`<button class="astat-tab ${smDetailTab===k?'on':''}" onclick="setSmDetailTab('${k}')" style="padding:3px 12px">${l}</button>`).join('')}</span></div>`;
     // 店均日收入汇总条：分母=当前筛选口径下的门店数（城市类型/省份/门店多选等筛选都生效，跨平台同名店合并）
     {
       const ct=smCityTypeF();
@@ -3415,7 +3419,7 @@ function renderSummary(){
 // ===== 汇总 TAB：点任意指标值弹折线趋势（每日明细 / 商家明细两张宽表通用）=====
 // [显示名, 格式(0整数 1金额 2两位小数 3百分比率), 是否率型(环比用pp)]
 const SM_TREND_META={
-  rev:['总营收(¥)',1,false], dayrev:['日均收入(¥)',1,false], order:['有效订单',0,false],
+  rev:['总营收(¥)',1,false], hand:['到手率',3,true], dayrev:['日均收入(¥)',1,false], order:['有效订单',0,false],
   aov:['单均收入(¥)',2,false], pAov:['单均实付(¥)',2,false], diff:['单均实收差(¥)',2,false,'abs'],
   expo:['曝光人数',0,false], enter:['进店人数',0,false],
   cvr:['进店转化率',3,true], ocr:['下单转化率',3,true], rep:['复购率',3,true],
